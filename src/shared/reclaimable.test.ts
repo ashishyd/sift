@@ -3,9 +3,11 @@ import {
   computeReclaimableBytes,
   dedupeOverlappingCategoryPaths,
   riskTotals,
-  withoutPaths
+  withFreeBytes,
+  withoutPaths,
+  withTrashGrown
 } from './reclaimable'
-import type { CategoryResult } from './types'
+import type { CategoryResult, ScanSummary } from './types'
 
 const cat = (
   id: string,
@@ -109,5 +111,32 @@ describe('riskTotals with nested listings', () => {
       { ...cat('orphaned-dmgs', 'review', 90), items: [item('/d/old/app.dmg', 90)] }
     ])
     expect(totals.review).toBe(500)
+  })
+})
+
+describe('withTrashGrown', () => {
+  it('grows only the Trash and never the reclaimable total', () => {
+    const before = [withItems('user-caches', [['/c/a', 10]]), withItems('trash', [['/t/x', 4]])]
+    const after = withTrashGrown(before, 6, 2)
+    expect(after[0]).toBe(before[0])
+    expect(after[1]).toMatchObject({ totalSizeBytes: 10, matchedItemCount: 3, missing: false })
+    expect(computeReclaimableBytes(after)).toBe(10)
+  })
+})
+
+describe('withFreeBytes', () => {
+  const summary = {
+    volumeFreeBytes: 5,
+    volumes: [{ freeBytes: 5 }, { freeBytes: 9 }]
+  } as ScanSummary
+
+  it('updates the startup disk only', () => {
+    const next = withFreeBytes(summary, 8)
+    expect(next.volumeFreeBytes).toBe(8)
+    expect(next.volumes.map((v) => v.freeBytes)).toEqual([8, 9])
+  })
+
+  it('keeps the old value when the reading failed', () => {
+    expect(withFreeBytes(summary, 0)).toBe(summary)
   })
 })

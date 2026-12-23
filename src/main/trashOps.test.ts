@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -37,6 +37,14 @@ describe('moveToTrash size', () => {
     const { freedBytes } = await moveToTrash([join(root, 'pkg0')])
     expect(freedBytes).toBeGreaterThanOrEqual(1000)
     expect(freedBytes).toBeLessThan(1200)
+  })
+
+  it('counts a sparse disk image by the space it uses, not its nominal size', async () => {
+    const image = join(root, 'Docker.raw')
+    writeFileSync(image, 'x')
+    truncateSync(image, 1024 ** 3)
+    const { freedBytes } = await moveToTrash([image])
+    expect(freedBytes).toBeLessThan(100 * 1024 ** 2)
   })
 })
 

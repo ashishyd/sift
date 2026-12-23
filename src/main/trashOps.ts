@@ -72,11 +72,23 @@ export async function emptyTrash(): Promise<{ freedBytes: number }> {
   return { freedBytes }
 }
 
+/** Shows the Trash in Finder (or the Recycle Bin in Explorer), where items can be put back. */
+export async function openTrash(): Promise<void> {
+  if (platform === 'win') {
+    // explorer.exe exits with 1 even when the window opens, so the code says nothing.
+    await run('explorer.exe', ['shell:RecycleBinFolder'])
+    return
+  }
+  const error = await shell.openPath(join(homedir(), '.Trash'))
+  if (error) throw new Error(error)
+}
+
 async function sizeOf(p: string): Promise<number> {
   try {
     // lstat: a symlink is trashed as a link, and following it can loop between linked packages.
     const st = await fs.lstat(p)
-    if (!st.isDirectory()) return st.size
+    // A sparse disk image reports far more than it takes up, so cap at the blocks it really uses.
+    if (!st.isDirectory()) return Math.min(st.size, st.blocks ? st.blocks * 512 : st.size)
     let total = 0
     const entries = await fs.readdir(p, { withFileTypes: true })
     for (const entry of entries) {

@@ -9,7 +9,7 @@ export default function GrowthCard(): React.JSX.Element | null {
   if (!summary || !history) return null
 
   const cardClass =
-    'rounded-xl border border-[var(--sift-border)] bg-[var(--sift-surface)] p-5 space-y-3'
+    'rounded-xl border border-[var(--sift-border)] bg-[var(--sift-surface)] p-4 space-y-2'
 
   if (history.length < 2) {
     return (
@@ -36,14 +36,15 @@ export default function GrowthCard(): React.JSX.Element | null {
 
   return (
     <section aria-labelledby="growth-h" className={cardClass}>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="growth-h" className="text-[15px] font-semibold">
-          What grew
+      <div className="space-y-0.5">
+        <h2 id="growth-h" className="text-[15px] font-semibold tabular-nums">
+          {freeDelta === 0
+            ? 'No change in free space'
+            : `${formatBytes(Math.abs(freeDelta))} ${freeDelta < 0 ? 'less' : 'more'} free`}
         </h2>
-        <span className="text-[12.5px] text-[var(--sift-text-muted)] tabular-nums">
-          since {formatRelativeDate(prev.at)} · free space {freeDelta < 0 ? '−' : '+'}
-          {formatBytes(Math.abs(freeDelta))}
-        </span>
+        <p className="text-[12.5px] text-[var(--sift-text-muted)]">
+          Compared with the scan {formatRelativeDate(prev.at)}. What grew:
+        </p>
       </div>
 
       {growers.length === 0 ? (
@@ -53,7 +54,7 @@ export default function GrowthCard(): React.JSX.Element | null {
       ) : (
         <ul className="divide-y divide-[var(--sift-border)]">
           {growers.map((g) => (
-            <li key={g.id} className="flex items-center justify-between gap-3 py-2.5 text-[13px]">
+            <li key={g.id} className="flex items-center justify-between gap-3 py-2 text-[13px]">
               <span className="truncate" title={labels.get(g.id) ?? g.id}>
                 {labels.get(g.id) ?? g.id}
               </span>

@@ -19,3 +19,8 @@ export function formatRelativeDate(iso: string | null): string {
   if (days < 365) return `${Math.floor(days / 30)}mo ago`
   return `${Math.floor(days / 365)}y ago`
 }
+
+export function firstSentence(text: string): string {
+  const m = text.match(/^.*?[.!?](?=\s|$)/)
+  return m ? m[0] : text
+}

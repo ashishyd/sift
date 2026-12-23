@@ -3,54 +3,35 @@ import { useSiftStore } from '../store'
 import { formatBytes, formatRelativeDate } from '../lib/format'
 import { riskTotals } from '@shared/reclaimable'
 import type { RiskLevel } from '@shared/types'
-import type { StepResult } from '@shared/scanProgress'
-import RiskBadge from './RiskBadge'
+import { categoryHiddenStats } from '@shared/preferences'
+import type { ScanProgressPayload, StepResult } from '@shared/scanProgress'
 import DiskLedger from './DiskLedger'
 import GrowthCard from './GrowthCard'
-import CategoryCard from './CategoryCard'
+import MovedCard from './MovedCard'
+import RiskGroup from './RiskGroup'
+import SelectionBar from './SelectionBar'
 import VolumesList from './VolumesList'
 import AiPanel from './AiPanel'
 import PermissionsBanner from './PermissionsBanner'
 import { bin, isMac } from '../lib/platform'
 
-const GROUPS: { risk: RiskLevel; title: string; hint: string; color: string }[] = [
+const GROUPS: { risk: RiskLevel; title: string; hint: string }[] = [
   {
     risk: 'safe',
     title: 'Comes back on its own',
-    hint: 'Caches and build output. Apps rebuild them when needed.',
-    color: 'text-[var(--sift-safe)]'
+    hint: 'Caches and build output. Apps rebuild them when needed.'
   },
   {
     risk: 'caution',
     title: 'Look before you clear',
-    hint: 'Usually fine. Each one costs you a download or a rebuild.',
-    color: 'text-[var(--sift-caution)]'
+    hint: 'Usually fine. Each one costs you a download or a rebuild.'
   },
   {
     risk: 'review',
     title: 'Your files. Sift only points.',
-    hint: 'Nothing here is chosen for you. Open each one.',
-    color: 'text-[var(--sift-review)]'
+    hint: 'Nothing here is chosen for you. Open each one.'
   }
 ]
-
-const MIX: Record<RiskLevel, { bg: string; text: string; label: (n: number) => string }> = {
-  safe: {
-    bg: 'bg-[var(--sift-safe)]',
-    text: 'text-[var(--sift-safe)]',
-    label: (n) => (n === 1 ? 'rebuilds itself' : 'rebuild themselves')
-  },
-  caution: {
-    bg: 'bg-[var(--sift-caution)]',
-    text: 'text-[var(--sift-caution)]',
-    label: () => 'to check'
-  },
-  review: {
-    bg: 'bg-[var(--sift-review)]',
-    text: 'text-[var(--sift-review)]',
-    label: (n) => (n === 1 ? 'your file' : 'your files')
-  }
-}
 
 const STEP_LABEL: Record<StepResult['state'], string> = {
   found: '',
@@ -93,6 +74,22 @@ function StepRow({ result }: { result: StepResult }): React.JSX.Element {
   )
 }
 
+function ScanBar({ progress }: { progress: ScanProgressPayload | null }): React.JSX.Element {
+  const share = progress && progress.total > 0 ? (progress.done / progress.total) * 100 : 0
+  return (
+    <div
+      role="progressbar"
+      aria-label="Scan progress"
+      aria-valuemin={0}
+      aria-valuemax={progress?.total ?? 0}
+      aria-valuenow={progress?.done ?? 0}
+      className="h-1.5 overflow-hidden rounded-full bg-[#1e222c]"
+    >
+      <div className="h-1.5 bg-[var(--sift-accent)]" style={{ width: `${share}%` }} />
+    </div>
+  )
+}
+
 /** formatRelativeDate is day-granular; a fresh scan needs minutes. */
 function scanAge(iso: string): string {
   const mins = Math.floor((Date.now() - new Date(iso).getTime()) / 60_000)
@@ -113,12 +110,14 @@ export default function Dashboard(): React.JSX.Element {
   const autoScanning = useSiftStore((s) => s.autoScanning)
   const pendingSummary = useSiftStore((s) => s.pendingSummary)
   const applyPendingSummary = useSiftStore((s) => s.applyPendingSummary)
-  const selected = useSiftStore((s) => s.selected)
-  const folderCache = useSiftStore((s) => s.folderCache)
-  const setActiveView = useSiftStore((s) => s.setActiveView)
-  const clearSelected = useSiftStore((s) => s.clearSelected)
-  const toggleSelected = useSiftStore((s) => s.toggleSelected)
-  const [openGroups, setOpenGroups] = useState<Set<RiskLevel>>(new Set())
+  const lastMove = useSiftStore((s) => s.lastMove)
+  const dismissLastMove = useSiftStore((s) => s.dismissLastMove)
+  const trashPaths = useSiftStore((s) => s.trashPaths)
+  const openTrash = useSiftStore((s) => s.openTrash)
+  const emptyTrash = useSiftStore((s) => s.emptyTrash)
+  const [openGroups, setOpenGroups] = useState<Set<RiskLevel>>(
+    () => new Set<RiskLevel>(lastMove ? [] : ['safe'])
+  )
 
   if (!summary && !isScanning) {
     return (
@@ -166,7 +165,7 @@ export default function Dashboard(): React.JSX.Element {
     )
   }
 
-  if (isScanning) {
+  if (isScanning && !summary) {
     const denied = scanLog.filter((r) => r.state === 'denied' || (r.partial && !r.timedOut))
     return (
       <div className="flex flex-wrap items-start gap-6">
@@ -184,24 +183,7 @@ export default function Dashboard(): React.JSX.Element {
               Reading sizes only. Nothing is moved until you choose.
             </p>
           </div>
-          <div
-            role="progressbar"
-            aria-label="Scan progress"
-            aria-valuemin={0}
-            aria-valuemax={progress?.total ?? 0}
-            aria-valuenow={progress?.done ?? 0}
-            className="h-1.5 overflow-hidden rounded-full bg-[#1e222c]"
-          >
-            <div
-              className="h-1.5 bg-[var(--sift-accent)]"
-              style={{
-                width:
-                  progress && progress.total > 0
-                    ? `${(progress.done / progress.total) * 100}%`
-                    : '0%'
-              }}
-            />
-          </div>
+          <ScanBar progress={progress} />
           {denied.length > 0 && (
             <div
               role="alert"
@@ -265,30 +247,36 @@ export default function Dashboard(): React.JSX.Element {
 
   if (!summary) return <></>
 
-  const visibleCategories = summary.categories.filter((c) => !c.missing && c.items.length > 0)
-  const sizeMap = new Map<string, number>()
-  summary.categories.forEach((c) => c.items.forEach((i) => sizeMap.set(i.path, i.sizeBytes)))
-  Object.values(folderCache).forEach((l) =>
-    l.entries.forEach((i) => {
-      if (!sizeMap.has(i.path)) sizeMap.set(i.path, i.sizeBytes)
-    })
+  const visibleCategories = summary.categories.filter(
+    (c) => !c.missing && c.items.length > 0 && c.id !== 'trash'
   )
   const totals = riskTotals(summary.categories)
-  const selectedBytes = Array.from(selected).reduce((s, p) => s + (sizeMap.get(p) ?? 0), 0)
-  const pathRisk = new Map<string, RiskLevel>()
-  summary.categories.forEach((c) => c.items.forEach((i) => pathRisk.set(i.path, c.risk)))
-  const mix: Record<RiskLevel, { count: number; bytes: number }> = {
-    safe: { count: 0, bytes: 0 },
-    caution: { count: 0, bytes: 0 },
-    review: { count: 0, bytes: 0 }
+  const trash = summary.categories.find((c) => c.id === 'trash')
+  const safeItems = visibleCategories.filter((c) => c.risk === 'safe').flatMap((c) => c.items)
+  const safeBytes = safeItems.reduce((s, i) => s + i.sizeBytes, 0)
+  const safeCapped = visibleCategories.some(
+    (c) => c.risk === 'safe' && categoryHiddenStats(c).count > 0
+  )
+
+  const clearSafe = async (): Promise<void> => {
+    const labels = visibleCategories
+      .filter((c) => c.risk === 'safe')
+      .map((c) => {
+        const listed = c.items.reduce((s, i) => s + i.sizeBytes, 0)
+        return `• ${c.label}: ${formatBytes(listed)} (${c.items.length} item(s))`
+      })
+      .join('\n')
+    const confirmed = await window.api.confirmTrash(
+      safeItems.length,
+      `${formatBytes(safeBytes)}\n\n${labels}`
+    )
+    if (!confirmed) return
+    await trashPaths(
+      safeItems.map((i) => i.path),
+      { skipConfirm: true }
+    )
   }
-  selected.forEach((p) => {
-    // Paths picked in Explore's drill-down are not in the scan lists; treat them as your files.
-    const r = pathRisk.get(p) ?? 'review'
-    mix[r].count += 1
-    mix[r].bytes += sizeMap.get(p) ?? 0
-  })
-  const mixBytes = mix.safe.bytes + mix.caution.bytes + mix.review.bytes
+
   const toggleGroup = (risk: RiskLevel): void =>
     setOpenGroups((prev) => {
       const next = new Set(prev)
@@ -298,179 +286,163 @@ export default function Dashboard(): React.JSX.Element {
     })
 
   return (
-    <div className="space-y-4">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div className="space-y-1.5">
-          <h1 className="text-[32px] font-semibold leading-tight tracking-tight tabular-nums">
-            {formatBytes(summary.reclaimableBytes)} can go
-          </h1>
-          <p className="text-[13px] text-[var(--sift-text-muted)]">
-            <span className="text-[var(--sift-safe)]">{formatBytes(totals.safe)}</span> of it
-            rebuilds itself. The rest needs a look first.
-            {totals.review > 0 &&
-              ` Your own files (${formatBytes(totals.review)}) are not counted.`}
-          </p>
-        </div>
-        <div className="flex items-center gap-3 text-[12.5px] text-[var(--sift-text-muted)]">
-          <span title={new Date(summary.scannedAt).toLocaleString()}>
-            Scanned {scanAge(summary.scannedAt)} ·{' '}
-            {summary.categories.filter((c) => !c.missing).length} categories
-          </span>
-          {autoScanning && <span aria-live="polite">Updating…</span>}
-          {pendingSummary && (
-            <button
-              onClick={applyPendingSummary}
-              className="text-[var(--sift-accent)] hover:underline"
-            >
-              New scan ready · Show
-            </button>
-          )}
-          <button
-            onClick={runScan}
-            className="rounded-lg border border-[var(--sift-border)] px-3 py-1.5 text-[var(--sift-text)] hover:bg-white/5"
+    <div className="flex min-h-[calc(100vh-24px)] flex-col">
+      <div className="grow space-y-3.5 pb-5">
+        {lastMove ? (
+          <MovedCard />
+        ) : (
+          <header className="flex flex-wrap items-end justify-between gap-3">
+            <div className="space-y-1">
+              <h1 className="text-[32px] font-semibold leading-tight tracking-tight tabular-nums">
+                {formatBytes(summary.reclaimableBytes)} can go
+              </h1>
+              <p className="text-[13px] text-[var(--sift-text-muted)]">
+                {summary.reclaimableBytes > 0 && (
+                  <>
+                    <span className="text-[var(--sift-safe)]">{formatBytes(totals.safe)}</span> of
+                    it rebuilds itself. The rest needs a look first.
+                  </>
+                )}
+                {totals.review > 0 && ' Your own files are not counted.'}
+              </p>
+            </div>
+            <div className="flex items-center gap-3 text-[12.5px] text-[var(--sift-text-muted)]">
+              <span title={new Date(summary.scannedAt).toLocaleString()}>
+                Scanned {scanAge(summary.scannedAt)}
+              </span>
+              {autoScanning && !isScanning && <span aria-live="polite">Updating…</span>}
+              {pendingSummary && (
+                <button
+                  onClick={applyPendingSummary}
+                  className="text-[var(--sift-accent)] hover:underline"
+                >
+                  New scan ready · Show
+                </button>
+              )}
+              <button
+                onClick={runScan}
+                disabled={isScanning}
+                className="rounded-lg border border-[var(--sift-border)] px-3 py-1.5 text-[var(--sift-text)] hover:bg-white/5 disabled:opacity-50"
+              >
+                {isScanning ? 'Scanning…' : 'Rescan'}
+              </button>
+            </div>
+          </header>
+        )}
+
+        {isScanning && (
+          <section
+            aria-label="Scan in progress"
+            className="space-y-2 rounded-xl border border-[var(--sift-border)] bg-[var(--sift-surface)] px-4 py-2.5 text-[12.5px]"
           >
-            Rescan
-          </button>
-        </div>
-      </header>
+            <div className="flex items-center justify-between gap-3">
+              <span className="min-w-0 truncate tabular-nums">
+                {progress ? `Reading ${progress.label}` : 'Starting the scan'}
+                <span className="text-[var(--sift-text-muted)]">
+                  {progress && ` · ${progress.done} of ${progress.total}`} · showing the last scan
+                  until this one is done
+                </span>
+              </span>
+              <button
+                onClick={cancelScan}
+                className="shrink-0 text-[var(--sift-text-muted)] hover:text-[var(--sift-text)]"
+              >
+                Cancel
+              </button>
+            </div>
+            <ScanBar progress={progress} />
+          </section>
+        )}
 
-      <DiskLedger />
-      <GrowthCard />
-      <PermissionsBanner />
+        <DiskLedger />
 
-      <div className="flex flex-wrap items-start gap-4">
-        <section className="min-w-0 flex-[999_1_480px] space-y-3">
-          {visibleCategories.length === 0 && (
-            <p className="text-[13px] text-[var(--sift-text-muted)]">
-              Nothing found in the places Sift checks — your Mac looks clean.
-            </p>
-          )}
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] items-start gap-3">
+        {!lastMove && trash && trash.totalSizeBytes > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl border border-[var(--sift-border)] bg-[var(--sift-surface)] px-4 py-2.5 text-[12.5px]">
+            <span className="tabular-nums">
+              {trash.permissionDenied || trash.timedOut ? 'At least ' : ''}
+              {formatBytes(trash.totalSizeBytes)} is in the {bin}{' '}
+              <span className="text-[var(--sift-text-muted)]">and still takes up space</span>
+            </span>
+            <span className="flex gap-4">
+              <button
+                onClick={openTrash}
+                className="text-[var(--sift-text-muted)] hover:text-[var(--sift-text)]"
+              >
+                Open {bin}
+              </button>
+              <button
+                onClick={emptyTrash}
+                className="font-medium text-[var(--sift-review)] hover:underline"
+              >
+                Empty {bin}…
+              </button>
+            </span>
+          </div>
+        )}
+
+        <PermissionsBanner />
+
+        {lastMove && (
+          <div className="flex items-baseline justify-between gap-3 pt-1">
+            <h2 className="text-[16px] font-semibold tabular-nums">
+              {formatBytes(summary.reclaimableBytes)} more can go
+            </h2>
+            <button
+              onClick={dismissLastMove}
+              className="text-[12.5px] text-[var(--sift-text-muted)] hover:text-[var(--sift-text)]"
+            >
+              Back to Overview
+            </button>
+          </div>
+        )}
+
+        {visibleCategories.length === 0 ? (
+          <p className="text-[13px] text-[var(--sift-text-muted)]">
+            {summary.categories.some((c) => c.permissionDenied || c.timedOut)
+              ? 'Nothing found in the places Sift could read.'
+              : 'Nothing found in the places Sift checks. Your disk looks clean.'}
+          </p>
+        ) : (
+          <div className="overflow-hidden rounded-xl border border-[var(--sift-border)] bg-[var(--sift-surface)]">
             {GROUPS.map((g) => {
-              const cats = visibleCategories.filter((c) => c.risk === g.risk)
+              const cats = visibleCategories
+                .filter((c) => c.risk === g.risk)
+                .sort((a, b) => b.totalSizeBytes - a.totalSizeBytes)
               if (cats.length === 0) return null
-              const rowCats = cats.filter((c) => c.id !== 'trash')
-              const rows = rowCats
-                .flatMap((c) => c.items)
-                .sort((x, y) => y.sizeBytes - x.sizeBytes)
-                .slice(0, 3)
-              const matched = rowCats.reduce(
-                (n, c) => n + (c.matchedItemCount ?? c.items.length),
-                0
-              )
-              const more = matched - rows.length
-              const isOpen = openGroups.has(g.risk)
               return (
-                <div key={g.risk} className="space-y-2">
-                  <div className="space-y-2 rounded-xl border border-[var(--sift-border)] bg-[var(--sift-surface)] p-4">
-                    <div className="flex items-center justify-between gap-3">
-                      <RiskBadge risk={g.risk} />
-                      <span className="text-[15px] font-semibold tabular-nums">
-                        {formatBytes(totals[g.risk])}
-                      </span>
-                    </div>
-                    <h2 className="text-[15px] font-semibold">{g.title}</h2>
-                    <p className="text-[12.5px] text-[var(--sift-text-muted)]">{g.hint}</p>
-                    {rows.length > 0 && (
-                      <ul className="divide-y divide-[var(--sift-border)]">
-                        {rows.map((item) => (
-                          <li key={item.path} className="flex items-center gap-2.5 py-2.5">
-                            <input
-                              type="checkbox"
-                              aria-label={`Select ${item.name}`}
-                              checked={selected.has(item.path)}
-                              onChange={() => toggleSelected(item.path)}
-                              className="shrink-0 accent-[var(--sift-accent)]"
-                            />
-                            <span className="min-w-0 flex-1 truncate text-[13px]" title={item.path}>
-                              {item.name}
-                            </span>
-                            <span className="shrink-0 text-[12.5px] tabular-nums text-[var(--sift-text-muted)]">
-                              {formatBytes(item.sizeBytes)}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                    {(more > 0 || cats.length > rowCats.length) && (
+                <RiskGroup
+                  key={g.risk}
+                  risk={g.risk}
+                  title={g.title}
+                  hint={g.hint}
+                  bytes={totals[g.risk]}
+                  categories={cats}
+                  open={openGroups.has(g.risk)}
+                  onToggle={() => toggleGroup(g.risk)}
+                  action={
+                    g.risk === 'safe' ? (
                       <button
-                        onClick={() => toggleGroup(g.risk)}
-                        aria-expanded={isOpen}
-                        className="text-[12.5px] text-[var(--sift-text-muted)] hover:text-[var(--sift-text)]"
+                        onClick={clearSafe}
+                        className="shrink-0 rounded-lg bg-[var(--sift-accent)] px-3.5 py-2 text-[13px] font-medium tabular-nums text-black hover:opacity-90"
                       >
-                        {isOpen ? 'Hide details' : more > 0 ? `${more} more` : 'Show details'}
+                        Clear {safeCapped ? '' : 'all '}
+                        {formatBytes(safeBytes)}…
                       </button>
-                    )}
-                  </div>
-                  {isOpen && cats.map((c) => <CategoryCard key={c.id} category={c} />)}
-                </div>
+                    ) : undefined
+                  }
+                />
               )
             })}
           </div>
-        </section>
+        )}
 
-        <aside className="min-w-0 flex-[1_1_260px] space-y-4">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] items-start gap-3.5">
+          <GrowthCard />
           <AiPanel />
-          <VolumesList volumes={summary.volumes ?? []} />
-        </aside>
-      </div>
-
-      {selected.size > 0 && (
-        <div
-          role="region"
-          aria-label="Selection"
-          className="sticky bottom-0 -mx-8 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--sift-border)] bg-[var(--sift-surface)]/95 px-8 py-3 backdrop-blur"
-        >
-          <span className="text-[13px]">
-            <strong className="font-semibold tabular-nums">
-              {selected.size} item(s) · {formatBytes(selectedBytes)}
-            </strong>
-            <span className="text-[var(--sift-text-muted)]">
-              {' '}
-              selected · moves to {bin}, recoverable
-            </span>
-          </span>
-          {mixBytes > 0 && (
-            <div className="flex items-center gap-3">
-              <span className="flex gap-3 text-[12px] text-[var(--sift-text-muted)]">
-                {(['safe', 'caution', 'review'] as RiskLevel[])
-                  .filter((r) => mix[r].count > 0)
-                  .map((r) => (
-                    <span key={r} className="tabular-nums">
-                      <span aria-hidden="true" className={MIX[r].text}>
-                        ●{' '}
-                      </span>
-                      {mix[r].count} {MIX[r].label(mix[r].count)}
-                    </span>
-                  ))}
-              </span>
-              <div aria-hidden="true" className="flex h-1.5 w-24 overflow-hidden rounded-full">
-                {(['safe', 'caution', 'review'] as RiskLevel[]).map((r) => (
-                  <div
-                    key={r}
-                    className={MIX[r].bg}
-                    style={{ width: `${(mix[r].bytes / mixBytes) * 100}%` }}
-                  />
-                ))}
-              </div>
-            </div>
-          )}
-          <div className="flex gap-2">
-            <button
-              onClick={clearSelected}
-              className="rounded-lg px-3 py-2 text-[12.5px] text-[var(--sift-text-muted)] hover:bg-white/5"
-            >
-              Deselect
-            </button>
-            <button
-              onClick={() => setActiveView('review')}
-              className="rounded-lg bg-[var(--sift-review)] px-4 py-2 text-[12.5px] font-medium text-black"
-            >
-              Review and move to {bin}
-            </button>
-          </div>
         </div>
-      )}
+        {(summary.volumes?.length ?? 0) > 1 && <VolumesList volumes={summary.volumes} />}
+      </div>
+      <SelectionBar />
     </div>
   )
 }

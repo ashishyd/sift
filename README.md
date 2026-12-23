@@ -35,18 +35,23 @@ empty it yourself. The few actions that are permanent are called out in
 - **Overview.** The headline shows how much can go and how much of it rebuilds
   itself. *Your files* are listed with their sizes but left out of that total.
   Categories are grouped under *Comes back on its own*, *Look before you
-  clear* and *Your files. Sift only points.*
+  clear* and *Your files. Sift only points.* A rescan keeps the last results and
+  your selection on screen.
+- **After moving.** Moving to the Trash frees nothing by itself, so the Overview
+  shows what you moved and how much emptying the Trash gives back, with *Open
+  Trash* and *Empty Trash…*.
 - **Risk labels.** Every category is marked `safe`, `caution` or `review`, so you
   know before you clear.
 - **Review before clearing.** Selected items are grouped by what they cost to get
   back. If any item is one of your own files, *Move to Trash* stays locked until
-  you tick that you have checked them. A native confirmation still runs first.
+  you tick that you have checked them. Untick an item to keep it. A native
+  confirmation still runs first.
 - **Explore.** Drill into categories and folders with size-sorted children and
-  checkboxes. Click a category to open the **Know** panel: what it is, what
+  checkboxes. Filter by name, risk, or 90+ days untouched. Click a category to open the **Know** panel: what it is, what
   happens if you clear it, and when it was last touched.
 - **Duplicate finder.** Finds exact-content duplicates in Desktop, Documents,
   Downloads and Pictures. Keep the copy in a folder you choose, or keep the
-  oldest, and trash the rest.
+  oldest, and move the rest to the Trash in one step. Untick a group to skip it.
 - **Command palette.** Press ⌘K to jump to a section, open Settings, rescan,
   select a category for clearing, or ask Claude. ⌘1–5 switch sections and ⌘,
   opens Settings.

@@ -1,5 +1,10 @@
 import { create } from 'zustand'
-import { computeReclaimableBytes, withoutPaths } from '@shared/reclaimable'
+import {
+  computeReclaimableBytes,
+  withFreeBytes,
+  withoutPaths,
+  withTrashGrown
+} from '@shared/reclaimable'
 import type {
   AccessCheck,
   AiAppsReport,
@@ -17,12 +22,21 @@ import type {
 import { formatBytes } from './lib/format'
 import type { ScanProgressPayload, StepResult } from '@shared/scanProgress'
 import { bin } from './lib/platform'
+import { knownSizes, movedRows, stillListed, sumSizes, type MovedRow } from './lib/selection'
 
 export type View = 'dashboard' | 'duplicates' | 'explore' | 'ai-apps' | 'hidden' | 'review'
 
 type ScanProgress = ScanProgressPayload
 
 interface SiftState {
+  /** The last move to the Trash, shown on the Overview until the Trash is emptied or a new scan lands. */
+  lastMove: { count: number; bytes: number; rows: MovedRow[] } | null
+  dismissLastMove: () => void
+  openTrash: () => Promise<void>
+  /** The category Explore describes in its side panel. */
+  exploreCategory: string | null
+  setExploreCategory: (id: string | null) => void
+  openInExplore: (id: string) => void
   summary: ScanSummary | null
   isScanning: boolean
   /** A scan Sift started on its own (launch, wake, focus, free-space drop); the UI keeps showing the summary. */
@@ -136,6 +150,8 @@ export const useSiftStore = create<SiftState>((set, get) => ({
   settingsOpen: false,
   paletteOpen: false,
   activeView: 'dashboard',
+  lastMove: null,
+  exploreCategory: null,
   toast: null,
   permissions: null,
   isCheckingPermissions: false,
@@ -223,6 +239,17 @@ export const useSiftStore = create<SiftState>((set, get) => ({
   setSettingsOpen: (v): void => set({ settingsOpen: v }),
   setPaletteOpen: (v): void => set({ paletteOpen: v }),
   setActiveView: (v): void => set({ activeView: v }),
+  setExploreCategory: (id): void => set({ exploreCategory: id }),
+  openInExplore: (id): void => set({ activeView: 'explore', exploreCategory: id }),
+  dismissLastMove: (): void => set({ lastMove: null }),
+
+  openTrash: async (): Promise<void> => {
+    try {
+      await window.api.openTrash()
+    } catch (err) {
+      get().showToast(err instanceof Error ? err.message : `Could not open ${bin}`)
+    }
+  },
 
   toggleSelected: (path): void => {
     const next = new Set(get().selected)
@@ -250,9 +277,7 @@ export const useSiftStore = create<SiftState>((set, get) => ({
       scanLog: [],
       aiSuggestion: null,
       aiChat: [],
-      selected: new Set(),
-      pendingSummary: null,
-      folderCache: {}
+      pendingSummary: null
     })
     try {
       const summary = await window.api.scan((p) =>
@@ -261,7 +286,14 @@ export const useSiftStore = create<SiftState>((set, get) => ({
           scanLog: p.last ? [...state.scanLog, p.last] : state.scanLog
         }))
       )
-      set({ summary, isScanning: false, progress: null })
+      set((state) => ({
+        summary,
+        isScanning: false,
+        progress: null,
+        lastMove: null,
+        folderCache: {},
+        selected: stillListed(state.selected, summary)
+      }))
       get().refreshScanHistory()
     } catch (err) {
       set({ isScanning: false, progress: null })
@@ -289,22 +321,24 @@ export const useSiftStore = create<SiftState>((set, get) => ({
   },
 
   onAutoScanUpdated: (summary): void => {
+    // runScan is waiting for this same result and applies it itself.
+    if (get().isScanning) return
     if (get().selected.size > 0) {
       set({ pendingSummary: summary })
       return
     }
-    set({ summary, pendingSummary: null })
+    set({ summary, pendingSummary: null, lastMove: null })
     get().refreshScanHistory()
   },
 
   applyPendingSummary: (): void => {
     const { pendingSummary, selected } = get()
     if (!pendingSummary) return
-    const present = new Set(pendingSummary.categories.flatMap((c) => c.items.map((i) => i.path)))
     set({
       summary: pendingSummary,
       pendingSummary: null,
-      selected: new Set([...selected].filter((p) => present.has(p)))
+      lastMove: null,
+      selected: stillListed(selected, pendingSummary)
     })
     get().refreshScanHistory()
   },
@@ -345,13 +379,8 @@ export const useSiftStore = create<SiftState>((set, get) => ({
 
   trashPaths: async (paths, opts): Promise<void> => {
     if (paths.length === 0) return
-    const sizeMap = new Map<string, number>()
-    const { summary, folderCache } = get()
-    summary?.categories.forEach((c) => c.items.forEach((i) => sizeMap.set(i.path, i.sizeBytes)))
-    Object.values(folderCache).forEach((listing) =>
-      listing.entries.forEach((i) => sizeMap.set(i.path, i.sizeBytes))
-    )
-    const totalSize = paths.reduce((s, p) => s + (sizeMap.get(p) ?? 0), 0)
+    const sizes = knownSizes(get())
+    const totalSize = sumSizes(paths, sizes)
     if (!opts?.skipConfirm) {
       const confirmed = await window.api.confirmTrash(paths.length, formatBytes(totalSize))
       if (!confirmed) return
@@ -368,11 +397,21 @@ export const useSiftStore = create<SiftState>((set, get) => ({
     } else {
       get().showToast(
         `Moved ${result.succeeded.length} item(s) to ${bin}. Space is freed when you empty it.`,
-        true
+        // The Overview, where Review leads back to, keeps its own Empty button.
+        !['dashboard', 'review'].includes(get().activeView)
       )
     }
 
     const trashedSet = new Set(result.succeeded)
+    if (trashedSet.size > 0) {
+      set((state) => ({
+        lastMove: {
+          count: trashedSet.size,
+          bytes: result.freedBytes,
+          rows: movedRows(result.succeeded, state.summary?.categories ?? [], sizes)
+        }
+      }))
+    }
     set((state) => {
       const nextFolderCache = { ...state.folderCache }
       for (const [dir, listing] of Object.entries(nextFolderCache)) {
@@ -391,7 +430,11 @@ export const useSiftStore = create<SiftState>((set, get) => ({
         }
       }
 
-      const categories = state.summary.categories.map((c) => withoutPaths(c, trashedSet))
+      const categories = withTrashGrown(
+        state.summary.categories.map((c) => withoutPaths(c, trashedSet)),
+        result.freedBytes,
+        trashedSet.size
+      )
       const nextSelected = new Set(state.selected)
       trashedSet.forEach((p) => nextSelected.delete(p))
       return {
@@ -413,18 +456,22 @@ export const useSiftStore = create<SiftState>((set, get) => ({
     try {
       const result = await window.api.emptyTrash()
       set((state) => {
-        if (!state.summary) return {}
+        if (!state.summary) return { lastMove: null }
         const categories = state.summary.categories.map((c) =>
           c.id === 'trash'
             ? { ...c, items: [], totalSizeBytes: 0, matchedItemCount: 0, missing: false }
             : c
         )
         return {
-          summary: {
-            ...state.summary,
-            categories,
-            reclaimableBytes: computeReclaimableBytes(categories)
-          }
+          lastMove: null,
+          summary: withFreeBytes(
+            {
+              ...state.summary,
+              categories,
+              reclaimableBytes: computeReclaimableBytes(categories)
+            },
+            result.freeBytes
+          )
         }
       })
       get().showToast(`Emptied ${bin} · freed ${formatBytes(result.freedBytes)}`)

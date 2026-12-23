@@ -1,4 +1,4 @@
-import type { CategoryResult, RiskLevel } from './types'
+import type { CategoryResult, RiskLevel, ScanSummary } from './types'
 
 /**
  * Sum reclaimable space across categories, excluding Trash (already deleted) and "review"
@@ -60,6 +60,34 @@ export function withoutPaths(c: CategoryResult, gone: Set<string>): CategoryResu
       0,
       (c.matchedItemCount ?? c.items.length) - (c.items.length - items.length)
     )
+  }
+}
+
+/** Moved files still take up space, so the Trash category grows by what was moved into it. */
+export function withTrashGrown(
+  categories: CategoryResult[],
+  bytes: number,
+  count: number
+): CategoryResult[] {
+  return categories.map((c) =>
+    c.id === 'trash'
+      ? {
+          ...c,
+          totalSizeBytes: c.totalSizeBytes + bytes,
+          matchedItemCount: (c.matchedItemCount ?? c.items.length) + count,
+          missing: false
+        }
+      : c
+  )
+}
+
+/** A summary with a fresh free-space reading for the startup disk. 0 means the reading failed. */
+export function withFreeBytes(summary: ScanSummary, freeBytes: number): ScanSummary {
+  if (freeBytes <= 0) return summary
+  return {
+    ...summary,
+    volumeFreeBytes: freeBytes,
+    volumes: summary.volumes?.map((v, i) => (i === 0 ? { ...v, freeBytes } : v))
   }
 }
 

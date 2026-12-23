@@ -48,7 +48,9 @@ const api = {
     ipcRenderer.invoke('sift:deleteSimulatorDevice', id, name),
   deleteSnapshots: (dates: string[]): Promise<number> => ipcRenderer.invoke('sift:deleteSnapshots', dates),
   trash: (paths: string[]): Promise<TrashResult> => ipcRenderer.invoke('sift:trash', paths),
-  emptyTrash: (): Promise<{ freedBytes: number }> => ipcRenderer.invoke('sift:emptyTrash'),
+  emptyTrash: (): Promise<{ freedBytes: number; freeBytes: number }> =>
+    ipcRenderer.invoke('sift:emptyTrash'),
+  openTrash: (): Promise<void> => ipcRenderer.invoke('sift:openTrash'),
   revealInFinder: (path: string): Promise<void> => ipcRenderer.invoke('sift:revealInFinder', path),
   getAiSuggestion: (summary: ScanSummary): Promise<AiSuggestion> =>
     ipcRenderer.invoke('sift:getAiSuggestion', summary),

@@ -2,8 +2,8 @@ import { app, shell, BrowserWindow, ipcMain, dialog } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
-import { listFolder, requestScanCancel } from './scanner'
-import { runAndStoreScan, requestAutoScan, startAutoScan } from './autoScan'
+import { listFolder, listRootVolume, requestScanCancel } from './scanner'
+import { runAndStoreScan, requestAutoScan, startAutoScan, noteMoved } from './autoScan'
 import { findDuplicates } from './duplicates'
 import { scanAiApps } from './aiApps'
 import {
@@ -13,10 +13,11 @@ import {
   deleteSimulatorRuntime,
   deleteSimulatorDevice
 } from './hiddenSpace'
-import { emptyTrash, moveToTrash } from './trashOps'
+import { emptyTrash, moveToTrash, openTrash } from './trashOps'
 import { platform } from './platform'
 import { getOpenAtLogin, setOpenAtLogin, wasOpenedAtLogin } from './loginItem'
 import { trashName } from '../shared/platform'
+import { withFreeBytes } from '../shared/reclaimable'
 import { getSuggestion, askAboutScan, hasClaudeCli, aiBriefPreview } from './ai'
 import {
   setApiKey,
@@ -183,7 +184,8 @@ app.whenReady().then(() => {
   ipcMain.handle('sift:trash', async (_event, paths: string[]) => {
     const result = await moveToTrash(paths)
     if (result.succeeded.length > 0) {
-      await pruneLastScan(result.succeeded)
+      noteMoved(result.succeeded)
+      await pruneLastScan(result.succeeded, result.freedBytes)
       const pruned = await loadLastScan()
       if (pruned) setLastScanSummary(pruned)
       await appendClearHistory({
@@ -197,6 +199,7 @@ app.whenReady().then(() => {
 
   ipcMain.handle('sift:emptyTrash', async () => {
     const result = await emptyTrash()
+    const { free } = await listRootVolume()
     const summary = await loadLastScan()
     if (summary) {
       const categories = summary.categories.map((c) =>
@@ -204,7 +207,7 @@ app.whenReady().then(() => {
           ? { ...c, items: [], totalSizeBytes: 0, matchedItemCount: 0, missing: false }
           : c
       )
-      const next = { ...summary, categories, reclaimableBytes: summary.reclaimableBytes }
+      const next = withFreeBytes({ ...summary, categories }, free)
       await saveLastScan(next)
       setLastScanSummary(next)
     }
@@ -215,8 +218,10 @@ app.whenReady().then(() => {
         freedBytes: result.freedBytes
       })
     }
-    return result
+    return { ...result, freeBytes: free }
   })
+
+  ipcMain.handle('sift:openTrash', async () => openTrash())
 
   ipcMain.handle('sift:getIgnoredPaths', async () => getIgnoredPaths())
   ipcMain.handle('sift:ignorePaths', async (_event, paths: string[]) => ignorePaths(paths))
@@ -269,7 +274,7 @@ app.whenReady().then(() => {
       cancelId: 1,
       title: `Move to ${bin}?`,
       message: `Move ${count} item(s) to ${bin}?`,
-      detail: `This will free up roughly ${sizeLabel}. Items go to ${bin} and can be restored until you empty it.`
+      detail: `${sizeLabel}\n\nNothing is freed until you empty ${bin}. Until then you can put these items back.`
     })
     return result.response === 0
   })

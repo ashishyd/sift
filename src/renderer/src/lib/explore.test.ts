@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CategoryResult } from '../../../shared/types'
-import { matchesExploreFilter, newestModified } from './explore'
+import { matchesExploreFilter, narrowByName, newestModified } from './explore'
 
 const NOW = Date.parse('2026-06-01T00:00:00Z')
 
@@ -37,9 +37,9 @@ describe('explore filters', () => {
     expect(newestModified(cat('safe', [null]))).toBeNull()
   })
 
-  it('clearable hides review risk', () => {
-    expect(matchesExploreFilter(cat('review', []), 'clearable', NOW)).toBe(false)
-    expect(matchesExploreFilter(cat('caution', []), 'clearable', NOW)).toBe(true)
+  it('a risk filter shows only that risk', () => {
+    expect(matchesExploreFilter(cat('review', []), 'safe', NOW)).toBe(false)
+    expect(matchesExploreFilter(cat('caution', []), 'caution', NOW)).toBe(true)
     expect(matchesExploreFilter(cat('review', []), 'all', NOW)).toBe(true)
   })
 
@@ -55,5 +55,25 @@ describe('explore filters', () => {
     expect(matchesExploreFilter(cat('safe', ['2026-01-01T00:00:00Z'], 500), 'untouched', NOW)).toBe(
       false
     )
+  })
+})
+
+describe('narrowByName', () => {
+  const c = { ...cat('safe', [null, null, null], 500), label: 'App Caches', totalSizeBytes: 900 }
+
+  it('returns the whole category when its label matches or nothing is typed', () => {
+    expect(narrowByName(c, ' ')).toBe(c)
+    expect(narrowByName(c, 'app')).toBe(c)
+  })
+
+  it('keeps only matching items, with totals for those items', () => {
+    const narrowed = narrowByName(c, '2')
+    expect(narrowed?.items.map((i) => i.path)).toEqual(['/p/2'])
+    expect(narrowed?.totalSizeBytes).toBe(1)
+    expect(narrowed?.matchedItemCount).toBe(1)
+  })
+
+  it('returns null when nothing matches', () => {
+    expect(narrowByName(c, 'zzz')).toBeNull()
   })
 })

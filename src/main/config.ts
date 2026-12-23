@@ -2,7 +2,7 @@ import { app, safeStorage } from 'electron'
 import { randomUUID } from 'crypto'
 import { promises as fs } from 'fs'
 import { join } from 'path'
-import { computeReclaimableBytes, withoutPaths } from '../shared/reclaimable'
+import { computeReclaimableBytes, withoutPaths, withTrashGrown } from '../shared/reclaimable'
 import { normalizeScanPreferences } from '../shared/preferences'
 import { appendSnapshot, snapshotOf } from '../shared/growth'
 import type { ClearHistoryEntry, ScanPreferences, ScanSnapshot, ScanSummary } from '../shared/types'
@@ -190,11 +190,15 @@ export async function appendScanSnapshot(summary: ScanSummary): Promise<void> {
 }
 
 /** Drops removed paths from the cached scan so a relaunch doesn't show items that are gone. */
-export async function pruneLastScan(removed: string[]): Promise<void> {
+export async function pruneLastScan(removed: string[], movedBytes: number): Promise<void> {
   const summary = await loadLastScan()
   if (!summary) return
   const gone = new Set(removed)
-  const categories = summary.categories.map((c) => withoutPaths(c, gone))
+  const categories = withTrashGrown(
+    summary.categories.map((c) => withoutPaths(c, gone)),
+    movedBytes,
+    removed.length
+  )
   await saveLastScan({
     ...summary,
     categories,

@@ -26,6 +26,7 @@ export default function CommandPalette(): React.JSX.Element | null {
   const setOpen = useSiftStore((s) => s.setPaletteOpen)
   const summary = useSiftStore((s) => s.summary)
   const setActiveView = useSiftStore((s) => s.setActiveView)
+  const openInExplore = useSiftStore((s) => s.openInExplore)
   const setSettingsOpen = useSiftStore((s) => s.setSettingsOpen)
   const selectAllInCategory = useSiftStore((s) => s.selectAllInCategory)
   const runScan = useSiftStore((s) => s.runScan)
@@ -111,7 +112,7 @@ export default function CommandPalette(): React.JSX.Element | null {
           label: c.label,
           hint: 'Open in Explore',
           group: 'Places' as const,
-          run: () => setActiveView('explore')
+          run: () => openInExplore(c.id)
         }))
     : []
   const results: Command[] = [...matches, ...askCmd, ...places, ...neverFlag]

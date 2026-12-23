@@ -5,8 +5,13 @@ import { categoryHiddenStats } from '@shared/preferences'
 import { formatBytes, formatRelativeDate } from '../lib/format'
 import { useSiftStore } from '../store'
 import PermissionsBanner from './PermissionsBanner'
-import { bin } from '../lib/platform'
-import { matchesExploreFilter, newestModified, type ExploreFilter } from '../lib/explore'
+import SelectionBar from './SelectionBar'
+import {
+  matchesExploreFilter,
+  narrowByName,
+  newestModified,
+  type ExploreFilter
+} from '../lib/explore'
 
 const RISK_BG: Record<RiskLevel, string> = {
   safe: 'bg-[var(--sift-safe)]',
@@ -14,16 +19,12 @@ const RISK_BG: Record<RiskLevel, string> = {
   review: 'bg-[var(--sift-review)]'
 }
 
-const RISK_TILE: Record<RiskLevel, string> = {
-  safe: 'bg-[var(--sift-safe)]/15 border-[var(--sift-safe)]/40',
-  caution: 'bg-[var(--sift-caution)]/15 border-[var(--sift-caution)]/40',
-  review: 'bg-[var(--sift-review)]/15 border-[var(--sift-review)]/40'
-}
-
 const FILTERS: { id: ExploreFilter; label: string }[] = [
   { id: 'all', label: 'Everything' },
-  { id: 'clearable', label: 'Clearable' },
-  { id: 'untouched', label: 'Oldest items 90+ days' }
+  { id: 'safe', label: 'Safe' },
+  { id: 'caution', label: 'Caution' },
+  { id: 'review', label: 'Review' },
+  { id: 'untouched', label: '90+ days' }
 ]
 
 const RISK_LABEL: Record<RiskLevel, string> = {
@@ -116,7 +117,12 @@ function ItemNode({
         style={{ paddingLeft: depth * 14 }}
       >
         {item.isDirectory ? (
-          <button onClick={toggleExpand} className="shrink-0 p-0.5" aria-label="Expand folder">
+          <button
+            onClick={toggleExpand}
+            aria-expanded={expanded}
+            aria-label={`Show what is inside ${item.name}`}
+            className="shrink-0 p-0.5"
+          >
             <Chevron expanded={expanded} />
           </button>
         ) : (
@@ -124,6 +130,7 @@ function ItemNode({
         )}
         <input
           type="checkbox"
+          aria-label={`Select ${item.name}`}
           checked={isSelected}
           onChange={() => toggleSelected(item.path)}
           className="accent-[var(--sift-accent)] shrink-0"
@@ -132,32 +139,36 @@ function ItemNode({
         <span className="text-[13px] truncate flex-1" title={item.path}>
           {item.name}
         </span>
-        <span className="text-[11px] text-[var(--sift-text-muted)] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity shrink-0">
-          modified {formatRelativeDate(item.lastModified)}
-        </span>
         <div
           role="img"
           aria-label={`${share}% of parent`}
           className="h-1 w-16 shrink-0 overflow-hidden rounded-full bg-[#1e222c]"
         >
-          <div className="h-1 bg-[var(--sift-accent)]" style={{ width: `${share}%` }} />
+          <div className="h-1 bg-[var(--sift-text-muted)]" style={{ width: `${share}%` }} />
         </div>
-        <span className="text-[12.5px] tabular-nums text-[var(--sift-text-muted)] w-16 text-right shrink-0">
+        <span className="w-16 shrink-0 text-right text-[12.5px] tabular-nums text-[var(--sift-text-muted)]">
           {formatBytes(item.sizeBytes)}
         </span>
-        <div className="flex gap-2 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity shrink-0 w-[90px] justify-end">
-          <button
-            onClick={() => window.api.revealInFinder(item.path)}
-            className="text-[11px] text-[var(--sift-text-muted)] hover:text-[var(--sift-text)]"
-          >
-            Reveal
-          </button>
-          <button
-            onClick={() => ignoreItems([item.path])}
-            className="text-[11px] text-[var(--sift-text-muted)] hover:text-[var(--sift-text)]"
-          >
-            Ignore
-          </button>
+        <div className="relative w-[84px] shrink-0 text-right">
+          <span className="block text-[12px] tabular-nums text-[var(--sift-text-muted)] group-focus-within:opacity-0 group-hover:opacity-0">
+            {formatRelativeDate(item.lastModified)}
+          </span>
+          <div className="absolute inset-0 flex items-center justify-end gap-2 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100">
+            <button
+              onClick={() => window.api.revealInFinder(item.path)}
+              aria-label={`Reveal ${item.name}`}
+              className="text-[11px] text-[var(--sift-text-muted)] hover:text-[var(--sift-text)]"
+            >
+              Reveal
+            </button>
+            <button
+              onClick={() => ignoreItems([item.path])}
+              aria-label={`Ignore ${item.name}`}
+              className="text-[11px] text-[var(--sift-text-muted)] hover:text-[var(--sift-text)]"
+            >
+              Ignore
+            </button>
+          </div>
         </div>
       </div>
       {expanded && item.isDirectory && (
@@ -192,12 +203,14 @@ function CategoryRow({
   category,
   totalBytes,
   expanded,
+  focused,
   onToggleExpand,
   onFocus
 }: {
   category: CategoryResult
   totalBytes: number
   expanded: boolean
+  focused: boolean
   onToggleExpand: () => void
   onFocus: () => void
 }): React.JSX.Element {
@@ -207,54 +220,61 @@ function CategoryRow({
   const selectedCount = paths.filter((p) => selected.has(p)).length
   const allSelected = selectedCount === paths.length && paths.length > 0
   const someSelected = selectedCount > 0 && !allSelected
-  const hidden = categoryHiddenStats(category)
   const share =
     totalBytes > 0 ? Math.min(100, Math.round((category.totalSizeBytes / totalBytes) * 100)) : 0
 
   return (
-    <div className="flex items-center gap-2 py-2 pr-2 rounded-lg hover:bg-white/[0.03]">
+    <div
+      className={clsx(
+        'flex items-center gap-2 rounded-lg pr-2 hover:bg-white/[0.03]',
+        focused && 'bg-[var(--sift-surface-raised)]'
+      )}
+    >
       <button
-        onClick={() => {
-          onFocus()
-          onToggleExpand()
-        }}
-        className="flex items-center gap-2 flex-1 min-w-0 text-left"
+        onClick={onToggleExpand}
+        aria-expanded={expanded}
+        aria-label={`Show what is inside ${category.label}`}
+        className="shrink-0 p-1"
       >
         <Chevron expanded={expanded} />
-        <input
-          type="checkbox"
-          checked={allSelected}
-          ref={(el) => {
-            if (el) el.indeterminate = someSelected
-          }}
-          onClick={(e) => e.stopPropagation()}
-          onChange={() => selectAllInCategory(paths)}
-          className="accent-[var(--sift-accent)] shrink-0"
-        />
+      </button>
+      <input
+        type="checkbox"
+        aria-label={`Select ${category.label}`}
+        checked={allSelected}
+        ref={(el) => {
+          if (el) el.indeterminate = someSelected
+        }}
+        onChange={() => selectAllInCategory(paths)}
+        className="shrink-0 accent-[var(--sift-accent)]"
+      />
+      <button
+        onClick={onFocus}
+        aria-pressed={focused}
+        className="flex min-w-0 flex-1 items-center gap-2 py-2 text-left"
+      >
         <span
           aria-hidden="true"
           className={clsx('size-2 shrink-0 rounded-sm', RISK_BG[category.risk])}
         />
-        <span className="font-medium text-[13.5px] truncate">{category.label}</span>
+        <span className="min-w-0 flex-1 truncate text-[13px]" title={category.label}>
+          {category.label}
+        </span>
         <span className="sr-only">{RISK_LABEL[category.risk]}</span>
+        <span
+          role="img"
+          aria-label={`${share}% of listed`}
+          className="h-1 w-16 shrink-0 overflow-hidden rounded-full bg-[#1e222c]"
+        >
+          <span className="block h-1 bg-[var(--sift-text-muted)]" style={{ width: `${share}%` }} />
+        </span>
+        <span className="w-16 shrink-0 text-right text-[13px] tabular-nums">
+          {formatBytes(category.totalSizeBytes)}
+        </span>
+        <span className="w-[84px] shrink-0 text-right text-[12px] tabular-nums text-[var(--sift-text-muted)]">
+          {formatRelativeDate(newestModified(category))}
+        </span>
       </button>
-      <span className="text-[12px] text-[var(--sift-text-muted)] shrink-0">
-        {category.matchedItemCount ?? category.items.length} item(s)
-        {hidden.count > 0 ? ` · ${category.items.length} listed` : ''}
-      </span>
-      <div
-        role="img"
-        aria-label={`${share}% of listed`}
-        className="h-1 w-16 shrink-0 overflow-hidden rounded-full bg-[#1e222c]"
-      >
-        <div className="h-1 bg-[var(--sift-accent)]" style={{ width: `${share}%` }} />
-      </div>
-      <span className="text-[13px] font-semibold tabular-nums w-20 text-right shrink-0">
-        {formatBytes(category.totalSizeBytes)}
-      </span>
-      <span className="text-[12px] tabular-nums text-[var(--sift-text-muted)] w-16 text-right shrink-0">
-        {formatRelativeDate(newestModified(category))}
-      </span>
     </div>
   )
 }
@@ -266,7 +286,9 @@ const RISK_CONSEQUENCE: Record<CategoryResult['risk'], string> = {
 }
 
 function KnowPanel({ category }: { category: CategoryResult | null }): React.JSX.Element {
+  const selected = useSiftStore((s) => s.selected)
   const selectAllInCategory = useSiftStore((s) => s.selectAllInCategory)
+  const allSelected = category?.items.every((i) => selected.has(i.path)) ?? false
   const newest = category?.items.reduce<string>(
     (m, i) => (i.lastModified && i.lastModified > m ? i.lastModified : m),
     ''
@@ -276,7 +298,7 @@ function KnowPanel({ category }: { category: CategoryResult | null }): React.JSX
   return (
     <aside
       aria-labelledby="know-h"
-      className="min-w-0 flex-[1_1_260px] space-y-3 rounded-xl border border-[var(--sift-border)] bg-[var(--sift-surface)] p-5"
+      className="sticky top-6 min-w-0 flex-[1_1_250px] space-y-3 rounded-xl border max-[985px]:static max-[985px]:order-first border-[var(--sift-border)] bg-[var(--sift-surface)] p-5"
     >
       <span className="text-[11.5px] text-[var(--sift-text-muted)]">Know before you clear</span>
       {!category ? (
@@ -325,7 +347,7 @@ function KnowPanel({ category }: { category: CategoryResult | null }): React.JSX
               onClick={() => window.api.revealInFinder(biggest.path)}
               className="text-[12.5px] text-[var(--sift-text-muted)] hover:text-[var(--sift-text)]"
             >
-              Reveal in Finder
+              Reveal the largest
             </button>
           )}
           {category.id !== 'trash' && (
@@ -333,7 +355,7 @@ function KnowPanel({ category }: { category: CategoryResult | null }): React.JSX
               onClick={() => selectAllInCategory(category.items.map((i) => i.path))}
               className="w-full rounded-lg bg-[var(--sift-accent-soft)] px-3 py-2 text-[12.5px] font-medium text-[var(--sift-accent)]"
             >
-              Select all in this category
+              {allSelected ? 'Deselect all' : `Select all ${category.items.length} listed`}
             </button>
           )}
         </>
@@ -346,12 +368,12 @@ export default function FolderTree(): React.JSX.Element {
   const summary = useSiftStore((s) => s.summary)
   const runScan = useSiftStore((s) => s.runScan)
   const isScanning = useSiftStore((s) => s.isScanning)
-  const selected = useSiftStore((s) => s.selected)
-  const clearSelected = useSiftStore((s) => s.clearSelected)
-  const setActiveView = useSiftStore((s) => s.setActiveView)
+  const focusId = useSiftStore((s) => s.exploreCategory)
+  const setFocusId = useSiftStore((s) => s.setExploreCategory)
   const emptyTrash = useSiftStore((s) => s.emptyTrash)
-  const [expanded, setExpanded] = useState<Set<string>>(new Set())
-  const [focusId, setFocusId] = useState<string | null>(null)
+  // Opened from the Overview or the palette: start with that category expanded.
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set(focusId ? [focusId] : []))
+  const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<ExploreFilter>('all')
 
   if (!summary) {
@@ -394,32 +416,22 @@ export default function FolderTree(): React.JSX.Element {
   }
 
   // Trash has its own Empty button, so it stays out of the tiles, totals and filters.
-  const visible = categories.filter((c) => c.id !== 'trash' && matchesExploreFilter(c, filter))
+  const visible = categories
+    .filter((c) => c.id !== 'trash' && matchesExploreFilter(c, filter))
+    .flatMap((c) => narrowByName(c, query) ?? [])
   const visibleBytes = visible.reduce((s, c) => s + c.totalSizeBytes, 0)
-  const tiles = visible.slice(0, 6)
   const allExpanded = visible.length > 0 && visible.every((c) => expanded.has(c.id))
-  const sizeMap = new Map<string, number>()
-  categories.forEach((c) => c.items.forEach((i) => sizeMap.set(i.path, i.sizeBytes)))
-  const selectedBytes = Array.from(selected).reduce((s, p) => s + (sizeMap.get(p) ?? 0), 0)
   const trashCategory = summary.categories.find((c) => c.id === 'trash' && c.totalSizeBytes > 0)
 
   return (
-    <div className="space-y-3">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-0.5">
-          <h1 className="text-[16px] font-semibold">Explore</h1>
-          <p className="text-[12.5px] text-[var(--sift-text-muted)]">
-            Expand categories and folders. Children are sized and sorted largest first.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-4 text-[12px]">
-          <div className="flex items-center gap-3 text-[var(--sift-text-muted)]">
-            {(['safe', 'caution', 'review'] as const).map((r) => (
-              <span key={r} className="flex items-center gap-1.5">
-                <span aria-hidden="true" className={clsx('size-2 rounded-sm', RISK_BG[r])} />
-                {r === 'safe' ? 'Safe' : r === 'caution' ? 'Caution' : 'Review'}
-              </span>
-            ))}
+    <div className="flex min-h-[calc(100vh-24px)] flex-col">
+      <div className="grow space-y-3.5 pb-5">
+        <header className="flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-0.5">
+            <h1 className="text-[16px] font-semibold">Explore</h1>
+            <p className="text-[12.5px] text-[var(--sift-text-muted)]">
+              Largest first. Click a category to see what clearing it costs you.
+            </p>
           </div>
           <button
             onClick={() => setExpanded(allExpanded ? new Set() : new Set(visible.map((c) => c.id)))}
@@ -427,153 +439,103 @@ export default function FolderTree(): React.JSX.Element {
           >
             {allExpanded ? 'Collapse all' : 'Expand all'}
           </button>
-        </div>
-      </header>
+        </header>
 
-      <PermissionsBanner />
+        <PermissionsBanner />
 
-      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter">
-        {FILTERS.map((f) => (
-          <button
-            key={f.id}
-            onClick={() => setFilter(f.id)}
-            aria-pressed={filter === f.id}
-            className={clsx(
-              'rounded-lg px-3 py-1.5 text-[12.5px]',
-              filter === f.id
-                ? 'bg-[var(--sift-accent-soft)] font-medium text-[var(--sift-accent)]'
-                : 'text-[var(--sift-text-muted)] hover:text-[var(--sift-text)]'
-            )}
-          >
-            {f.label}
-          </button>
-        ))}
-      </div>
-
-      {tiles.length > 0 && (
-        <div
-          className="grid gap-1.5"
-          style={{
-            // Floor each tile at 8% of the total so tiny categories stay clickable.
-            gridTemplateColumns: tiles
-              .map((c) => `minmax(80px, ${Math.max(c.totalSizeBytes, visibleBytes * 0.08, 1)}fr)`)
-              .join(' ')
-          }}
-        >
-          {tiles.map((c) => (
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter">
+          <input
+            type="search"
+            aria-label="Filter by name"
+            placeholder="Filter by name"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className="min-w-0 flex-[1_1_180px] rounded-lg border border-[var(--sift-border)] bg-[var(--sift-surface)] px-2.5 py-1.5 text-[12.5px] outline-none focus:border-[var(--sift-accent)]"
+          />
+          {FILTERS.map((f) => (
             <button
-              key={c.id}
-              onClick={() => {
-                setFocusId(c.id)
-                setExpanded((prev) => new Set(prev).add(c.id))
-              }}
-              title={`${c.label} · ${RISK_LABEL[c.risk]}`}
+              key={f.id}
+              onClick={() => setFilter(f.id)}
+              aria-pressed={filter === f.id}
               className={clsx(
-                'flex h-24 min-w-0 flex-col justify-between rounded-lg border p-2.5 text-left hover:brightness-125',
-                RISK_TILE[c.risk]
+                'flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12.5px]',
+                filter === f.id
+                  ? 'bg-[var(--sift-accent-soft)] font-medium text-[var(--sift-accent)]'
+                  : 'text-[var(--sift-text-muted)] hover:text-[var(--sift-text)]'
               )}
             >
-              <span className="truncate text-[12px] font-medium">{c.label}</span>
-              <span className="text-[13px] font-semibold tabular-nums">
-                {formatBytes(c.totalSizeBytes)}
-              </span>
+              {f.id !== 'all' && f.id !== 'untouched' && (
+                <span aria-hidden="true" className={clsx('size-2 rounded-sm', RISK_BG[f.id])} />
+              )}
+              {f.label}
             </button>
           ))}
         </div>
-      )}
 
-      <div className="flex flex-wrap items-start gap-4">
-        <div className="min-w-0 flex-[999_1_720px] rounded-xl border border-[var(--sift-border)] bg-[var(--sift-surface)] p-2">
-          <div className="flex items-center gap-2 pr-2 pb-1 text-[11px] text-[var(--sift-text-muted)]">
-            <span className="flex-1">Name</span>
-            <span className="w-16 shrink-0">Share</span>
-            <span className="w-20 shrink-0 text-right">Size</span>
-            <span className="w-16 shrink-0 text-right">Last touched</span>
+        <div className="flex flex-wrap items-start gap-4">
+          <div className="min-w-0 flex-[999_1_440px] rounded-xl border border-[var(--sift-border)] bg-[var(--sift-surface)] p-2">
+            <div className="flex items-center gap-2 pr-2 pb-1 text-[11px] text-[var(--sift-text-muted)]">
+              <span className="flex-1 pl-[45px]">Name</span>
+              <span className="w-16 shrink-0">Share</span>
+              <span className="w-16 shrink-0 text-right">Size</span>
+              <span className="w-[84px] shrink-0 text-right">Last touched</span>
+            </div>
+            {visible.length === 0 && (
+              <p className="px-2 py-3 text-[12.5px] text-[var(--sift-text-muted)]">
+                Nothing matches this filter.
+              </p>
+            )}
+            {visible.map((category) => {
+              // A name that only matched items is no use while they are folded away.
+              const isExpanded = expanded.has(category.id) || !categories.includes(category)
+              const hidden = categoryHiddenStats(category)
+              return (
+                <div key={category.id}>
+                  <CategoryRow
+                    category={category}
+                    totalBytes={visibleBytes}
+                    expanded={isExpanded}
+                    focused={category.id === focusId}
+                    onToggleExpand={() => toggleExpand(category.id)}
+                    onFocus={() => setFocusId(category.id)}
+                  />
+                  {isExpanded && (
+                    <div className="ml-[19px] pl-2 border-l border-[var(--sift-border)] mb-1">
+                      {category.items.map((item) => (
+                        <ItemNode
+                          key={item.path}
+                          item={item}
+                          depth={0}
+                          parentBytes={category.totalSizeBytes}
+                        />
+                      ))}
+                      {hidden.count > 0 && (
+                        <p className="text-[12px] text-[var(--sift-text-muted)] py-1.5 pl-7">
+                          +{hidden.count} more ({formatBytes(hidden.bytes)}) — list capped; totals
+                          include them
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
           </div>
-          {visible.length === 0 && (
-            <p className="px-2 py-3 text-[12.5px] text-[var(--sift-text-muted)]">
-              No categories match this filter.
-            </p>
-          )}
-          {visible.map((category) => {
-            const isExpanded = expanded.has(category.id)
-            const hidden = categoryHiddenStats(category)
-            return (
-              <div key={category.id}>
-                <CategoryRow
-                  category={category}
-                  totalBytes={visibleBytes}
-                  expanded={isExpanded}
-                  onToggleExpand={() => toggleExpand(category.id)}
-                  onFocus={() => setFocusId(category.id)}
-                />
-                {isExpanded && (
-                  <div className="ml-[19px] pl-2 border-l border-[var(--sift-border)] mb-1">
-                    {category.items.map((item) => (
-                      <ItemNode
-                        key={item.path}
-                        item={item}
-                        depth={0}
-                        parentBytes={category.totalSizeBytes}
-                      />
-                    ))}
-                    {hidden.count > 0 && (
-                      <p className="text-[12px] text-[var(--sift-text-muted)] py-1.5 pl-7">
-                        +{hidden.count} more ({formatBytes(hidden.bytes)}) — list capped; totals
-                        include them
-                      </p>
-                    )}
-                  </div>
-                )}
-              </div>
-            )
-          })}
+          <KnowPanel category={categories.find((c) => c.id === focusId) ?? null} />
         </div>
-        <KnowPanel category={categories.find((c) => c.id === focusId) ?? null} />
+
+        {trashCategory && (
+          <div className="flex justify-end pb-4">
+            <button
+              onClick={emptyTrash}
+              className="px-2 py-1.5 text-[12.5px] font-medium text-[var(--sift-review)] hover:underline"
+            >
+              Empty Trash permanently… ({formatBytes(trashCategory.totalSizeBytes)})
+            </button>
+          </div>
+        )}
       </div>
-
-      {trashCategory && (
-        <div className="flex justify-end pb-4">
-          <button
-            onClick={emptyTrash}
-            className="px-2 py-1.5 text-[12.5px] font-medium text-[var(--sift-review)] hover:underline"
-          >
-            Empty Trash permanently… ({formatBytes(trashCategory.totalSizeBytes)})
-          </button>
-        </div>
-      )}
-
-      {selected.size > 0 && (
-        <div
-          role="region"
-          aria-label="Selection"
-          className="sticky bottom-0 -mx-8 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--sift-border)] bg-[var(--sift-surface)]/95 px-8 py-3 backdrop-blur"
-        >
-          <span className="text-[13px]">
-            <strong className="font-semibold tabular-nums">
-              {selected.size} item(s) · {formatBytes(selectedBytes)}
-            </strong>
-            <span className="text-[var(--sift-text-muted)]">
-              {' '}
-              selected · moves to {bin}, recoverable
-            </span>
-          </span>
-          <div className="flex gap-2">
-            <button
-              onClick={clearSelected}
-              className="rounded-lg px-3 py-2 text-[12.5px] text-[var(--sift-text-muted)] hover:bg-white/5"
-            >
-              Deselect
-            </button>
-            <button
-              onClick={() => setActiveView('review')}
-              className="rounded-lg bg-[var(--sift-review)] px-4 py-2 text-[12.5px] font-medium text-black"
-            >
-              Review and move to {bin}
-            </button>
-          </div>
-        </div>
-      )}
+      <SelectionBar />
     </div>
   )
 }

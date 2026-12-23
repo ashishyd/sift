@@ -9,6 +9,7 @@ import {
 } from './config'
 import { getLastScanSummary, setLastScanSummary } from './tray'
 import { decideAutoScan, type AutoScanTrigger } from '../shared/autoScan'
+import { computeReclaimableBytes, withoutPaths } from '../shared/reclaimable'
 import type { ScanSummary } from '../shared/types'
 
 const GB = 1024 ** 3
@@ -20,6 +21,12 @@ const FOCUS_DEBOUNCE_MS = 1000
 
 let getWindow: () => BrowserWindow | null = () => null
 let lastAttemptAt: number | null = null
+/** Paths moved while a scan runs. The scan may have listed them already, so they are dropped at the end. */
+let movedDuringScan = new Set<string>()
+
+export function noteMoved(paths: string[]): void {
+  if (isScanInFlight()) paths.forEach((p) => movedDuringScan.add(p))
+}
 
 /** Sends to the window only if one exists; a background trigger must never create one. */
 function pushToWindow(channel: string, payload: unknown, waitForLoad = false): void {
@@ -40,6 +47,7 @@ export async function startScan(): Promise<ScanSummary> {
   const [ignored, prefs] = await Promise.all([getIgnoredPaths(), getScanPreferences()])
   if (isScanInFlight()) return runFullScan()
   lastAttemptAt = Date.now()
+  movedDuringScan = new Set()
   pushToWindow('sift:scan-state', { running: true })
   return runFullScan(
     (label, done, total, last) => pushToWindow('sift:scan-progress', { label, done, total, last }),
@@ -50,7 +58,12 @@ export async function startScan(): Promise<ScanSummary> {
 
 /** Scan, then store the result everywhere it lives and tell an open window. */
 export async function runAndStoreScan(): Promise<ScanSummary> {
-  const summary = await startScan()
+  const scanned = await startScan()
+  const categories = scanned.categories.map((c) => withoutPaths(c, movedDuringScan))
+  const summary =
+    movedDuringScan.size === 0
+      ? scanned
+      : { ...scanned, categories, reclaimableBytes: computeReclaimableBytes(categories) }
   setLastScanSummary(summary)
   await saveLastScan(summary)
   await appendScanSnapshot(summary)

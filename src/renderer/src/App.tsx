@@ -43,6 +43,10 @@ function App(): React.JSX.Element {
   const aiApps = useSiftStore((s) => s.aiApps)
   const hiddenSpace = useSiftStore((s) => s.hiddenSpace)
 
+  /** Review is a step of the Overview, so the Overview stays marked. */
+  const isCurrent = (id: View): boolean =>
+    activeView === id || (id === 'dashboard' && activeView === 'review')
+
   const startup = summary?.volumes?.[0]
   const reclaimable = summary?.reclaimableBytes ?? 0
   const safeBytes = summary ? riskTotals(summary.categories).safe : 0
@@ -135,10 +139,10 @@ function App(): React.JSX.Element {
           <button
             key={id}
             onClick={() => setActiveView(id)}
-            aria-current={activeView === id ? 'page' : undefined}
+            aria-current={isCurrent(id) ? 'page' : undefined}
             className={clsx(
               'flex items-center justify-between rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors',
-              activeView === id
+              isCurrent(id)
                 ? 'bg-[var(--sift-surface-raised)] text-[var(--sift-text)]'
                 : 'text-[var(--sift-text-muted)] hover:text-[var(--sift-text)]'
             )}
