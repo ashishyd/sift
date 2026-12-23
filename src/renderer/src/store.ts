@@ -1,8 +1,9 @@
 import { create } from 'zustand'
-import { computeReclaimableBytes } from '@shared/reclaimable'
+import { computeReclaimableBytes, withoutPaths } from '@shared/reclaimable'
 import type {
   AccessCheck,
   AiAppsReport,
+  OpenAtLogin,
   AiSuggestion,
   ClearHistoryEntry,
   DuplicatesResult,
@@ -83,6 +84,9 @@ interface SiftState {
   emptyTrash: () => Promise<void>
   showToast: (msg: string) => void
   refreshPermissions: () => Promise<void>
+  openAtLogin: OpenAtLogin
+  loadOpenAtLogin: () => Promise<void>
+  setOpenAtLogin: (enabled: boolean) => Promise<void>
   openPrivacySettings: (pane: 'files' | 'full-disk-access') => Promise<void>
   ignoreItems: (paths: string[]) => Promise<void>
   unignorePath: (path: string) => Promise<void>
@@ -371,20 +375,7 @@ export const useSiftStore = create<SiftState>((set, get) => ({
         }
       }
 
-      const categories = state.summary.categories.map((c) => {
-        const before = c.items.length
-        const items = c.items.filter((i) => !trashedSet.has(i.path))
-        const removed = before - items.length
-        const removedBytes = c.items
-          .filter((i) => trashedSet.has(i.path))
-          .reduce((s, i) => s + i.sizeBytes, 0)
-        return {
-          ...c,
-          items,
-          totalSizeBytes: Math.max(0, c.totalSizeBytes - removedBytes),
-          matchedItemCount: Math.max(0, (c.matchedItemCount ?? before) - removed)
-        }
-      })
+      const categories = state.summary.categories.map((c) => withoutPaths(c, trashedSet))
       const nextSelected = new Set(state.selected)
       trashedSet.forEach((p) => nextSelected.delete(p))
       return {
@@ -403,10 +394,6 @@ export const useSiftStore = create<SiftState>((set, get) => ({
   },
 
   emptyTrash: async (): Promise<void> => {
-    const trash = get().summary?.categories.find((c) => c.id === 'trash')
-    const sizeLabel = formatBytes(trash?.totalSizeBytes ?? 0)
-    const confirmed = await window.api.confirmEmptyTrash(sizeLabel)
-    if (!confirmed) return
     try {
       const result = await window.api.emptyTrash()
       set((state) => {
@@ -427,7 +414,8 @@ export const useSiftStore = create<SiftState>((set, get) => ({
       get().showToast(`Emptied ${bin} · freed ${formatBytes(result.freedBytes)}`)
       get().refreshClearHistory()
     } catch (err) {
-      get().showToast(err instanceof Error ? err.message : `Could not empty ${bin}`)
+      const msg = err instanceof Error ? err.message : `Could not empty ${bin}`
+      if (!/cancel/i.test(msg)) get().showToast(msg)
     }
   },
 
@@ -436,6 +424,24 @@ export const useSiftStore = create<SiftState>((set, get) => ({
     setTimeout(() => {
       if (get().toast === msg) set({ toast: null })
     }, 4500)
+  },
+
+  openAtLogin: null,
+
+  loadOpenAtLogin: async (): Promise<void> => {
+    try {
+      set({ openAtLogin: await window.api.getOpenAtLogin() })
+    } catch {
+      set({ openAtLogin: null })
+    }
+  },
+
+  setOpenAtLogin: async (enabled: boolean): Promise<void> => {
+    try {
+      set({ openAtLogin: await window.api.setOpenAtLogin(enabled) })
+    } catch (err) {
+      get().showToast(err instanceof Error ? err.message : 'Could not change the login setting')
+    }
   },
 
   refreshPermissions: async (): Promise<void> => {
@@ -459,17 +465,7 @@ export const useSiftStore = create<SiftState>((set, get) => ({
     const ignoredSet = new Set(paths)
     set((state) => {
       if (!state.summary) return { ignoredPaths }
-      const categories = state.summary.categories.map((c) => {
-        const before = c.items.length
-        const items = c.items.filter((i) => !ignoredSet.has(i.path))
-        const removed = before - items.length
-        return {
-          ...c,
-          items,
-          totalSizeBytes: items.reduce((s, i) => s + i.sizeBytes, 0),
-          matchedItemCount: Math.max(0, (c.matchedItemCount ?? before) - removed)
-        }
-      })
+      const categories = state.summary.categories.map((c) => withoutPaths(c, ignoredSet))
       const nextSelected = new Set(state.selected)
       ignoredSet.forEach((p) => nextSelected.delete(p))
       return {

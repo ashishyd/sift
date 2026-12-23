@@ -118,7 +118,7 @@ export function createTray(getMainWindow: () => BrowserWindow | null, hooks: Tra
         ? [{ label: `${formatBytesShort(lastSummary.volumes[0].freeBytes)} free`, enabled: false }]
         : []),
       ...topWins(),
-      ...(lastSummary?.categories.some((c) => c.permissionDenied)
+      ...(lastSummary?.categories.some((c) => c.permissionDenied || c.timedOut)
         ? [{ label: '⚠ Last scan could not read some folders', enabled: false }]
         : []),
       { type: 'separator' },

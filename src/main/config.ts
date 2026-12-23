@@ -1,7 +1,8 @@
 import { app, safeStorage } from 'electron'
+import { randomUUID } from 'crypto'
 import { promises as fs } from 'fs'
 import { join } from 'path'
-import { computeReclaimableBytes } from '../shared/reclaimable'
+import { computeReclaimableBytes, withoutPaths } from '../shared/reclaimable'
 import { normalizeScanPreferences } from '../shared/preferences'
 import { appendSnapshot, snapshotOf } from '../shared/growth'
 import type { ClearHistoryEntry, ScanPreferences, ScanSnapshot, ScanSummary } from '../shared/types'
@@ -20,17 +21,28 @@ interface StoredConfig {
 }
 
 async function readConfig(): Promise<StoredConfig> {
+  let raw: string
   try {
-    const raw = await fs.readFile(configPath(), 'utf-8')
+    raw = await fs.readFile(configPath(), 'utf-8')
+  } catch (err) {
+    // Any other read error must not look like an empty config: the next write would wipe it.
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return {}
+    throw err
+  }
+  try {
     return JSON.parse(raw)
   } catch {
+    await fs.writeFile(`${configPath()}.corrupt`, raw, 'utf-8')
     return {}
   }
 }
 
 async function writeConfig(cfg: StoredConfig): Promise<void> {
   await fs.mkdir(app.getPath('userData'), { recursive: true })
-  await fs.writeFile(configPath(), JSON.stringify(cfg), 'utf-8')
+  // Write then rename, so a crash mid-write cannot leave half a file.
+  const tmp = `${configPath()}.${randomUUID()}.tmp`
+  await fs.writeFile(tmp, JSON.stringify(cfg), 'utf-8')
+  await fs.rename(tmp, configPath())
 }
 
 async function patchConfig(patch: Partial<StoredConfig>): Promise<void> {
@@ -127,10 +139,30 @@ export async function saveLastScan(summary: ScanSummary): Promise<void> {
 
 export async function loadLastScan(): Promise<ScanSummary | null> {
   try {
-    return JSON.parse(await fs.readFile(lastScanPath(), 'utf-8')) as ScanSummary
+    const scan = JSON.parse(await fs.readFile(lastScanPath(), 'utf-8')) as ScanSummary
+    // Recomputed so a scan cached by an older version uses today's definition of the total.
+    return { ...scan, reclaimableBytes: computeReclaimableBytes(scan.categories) }
   } catch {
     return null
   }
+}
+
+function alertStatePath(): string {
+  return join(app.getPath('userData'), 'alert-state.json')
+}
+
+/** Its own file, so config.json keeps its shape. Unreadable or damaged counts as "no state". */
+export async function loadAlertState(): Promise<object | null> {
+  try {
+    return JSON.parse(await fs.readFile(alertStatePath(), 'utf-8'))
+  } catch {
+    return null
+  }
+}
+
+export async function saveAlertState(state: object): Promise<void> {
+  await fs.mkdir(app.getPath('userData'), { recursive: true })
+  await fs.writeFile(alertStatePath(), JSON.stringify(state), 'utf-8')
 }
 
 function scanHistoryPath(): string {
@@ -162,17 +194,7 @@ export async function pruneLastScan(removed: string[]): Promise<void> {
   const summary = await loadLastScan()
   if (!summary) return
   const gone = new Set(removed)
-  const categories = summary.categories.map((c) => {
-    const before = c.items.length
-    const items = c.items.filter((i) => !gone.has(i.path))
-    const removed = before - items.length
-    return {
-      ...c,
-      items,
-      totalSizeBytes: items.reduce((s, i) => s + i.sizeBytes, 0),
-      matchedItemCount: Math.max(0, (c.matchedItemCount ?? before) - removed)
-    }
-  })
+  const categories = summary.categories.map((c) => withoutPaths(c, gone))
   await saveLastScan({
     ...summary,
     categories,

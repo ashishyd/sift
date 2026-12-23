@@ -94,6 +94,9 @@ export function startAutoScan(windowGetter: () => BrowserWindow | null): void {
     setTimeout(() => void requestAutoScan('wake'), WAKE_DELAY_MS)
   })
 
+  // Periodic scans are skipped on battery; catch up once the charger is back.
+  powerMonitor.on('on-ac', () => void requestAutoScan('power'))
+
   let focusTimer: ReturnType<typeof setTimeout> | null = null
   app.on('browser-window-focus', () => {
     if (focusTimer) clearTimeout(focusTimer)

@@ -1,9 +1,9 @@
 export type AutoScanTrigger =
-  'manual' | 'launch' | 'wake' | 'focus' | 'periodic' | 'space-drop' | 'low-space'
+  'manual' | 'launch' | 'wake' | 'focus' | 'power' | 'periodic' | 'space-drop' | 'low-space'
 
 /** No automatic scan starts within this long of the previous attempt (finished or not). */
 export const MIN_GAP_MS = 10 * 60 * 1000
-/** Window focus only rescans when the data is at least this old. */
+/** Window focus and power returning only rescan when the data is at least this old. */
 export const FOCUS_STALE_MS = 30 * 60 * 1000
 
 export interface AutoScanInput {
@@ -41,7 +41,11 @@ export function decideAutoScan(i: AutoScanInput): AutoScanDecision {
   if (i.onBattery && i.trigger !== 'launch' && i.trigger !== 'low-space') {
     return { run: false, reason: 'on-battery' }
   }
-  if (i.trigger === 'focus' && i.lastScanAt !== null && i.now - i.lastScanAt < FOCUS_STALE_MS) {
+  if (
+    (i.trigger === 'focus' || i.trigger === 'power') &&
+    i.lastScanAt !== null &&
+    i.now - i.lastScanAt < FOCUS_STALE_MS
+  ) {
     return { run: false, reason: 'fresh' }
   }
   if (i.trigger === 'space-drop') {

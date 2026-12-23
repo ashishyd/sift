@@ -1,7 +1,7 @@
 import { dialog } from 'electron'
 import { promises as fs } from 'fs'
 import { userInfo } from 'os'
-import { run } from './exec'
+import { run, READ_TIMEOUT_MS, QUICK_TIMEOUT_MS } from './exec'
 import type { HeldDeletedFile, HiddenSpaceReport, MemoryHog, SimulatorRuntime } from '../shared/types'
 
 const MIN_HELD_BYTES = 10 * 1024 * 1024
@@ -126,13 +126,16 @@ async function sleepImageBytes(): Promise<number> {
 export async function scanHiddenSpace(): Promise<HiddenSpaceReport> {
   const uid = String(userInfo().uid)
   const [swap, snaps, lsof, ps, sleep, runtimes] = await Promise.all([
-    run('sysctl', ['-n', 'vm.swapusage']),
-    run('tmutil', ['listlocalsnapshots', '/']),
+    run('sysctl', ['-n', 'vm.swapusage'], { timeout: QUICK_TIMEOUT_MS }),
+    run('tmutil', ['listlocalsnapshots', '/'], { timeout: QUICK_TIMEOUT_MS }),
     // Own processes only: other users' files can't be freed from here.
-    run('lsof', ['-nP', '-u', uid, '-F', 'pcsn', '+L1'], { maxBuffer: 1024 * 1024 * 64 }),
-    run('ps', ['-axo', 'pid=,rss=,comm=']),
+    run('lsof', ['-nP', '-u', uid, '-F', 'pcsn', '+L1'], {
+      maxBuffer: 1024 * 1024 * 64,
+      timeout: READ_TIMEOUT_MS
+    }),
+    run('ps', ['-axo', 'pid=,rss=,comm='], { timeout: QUICK_TIMEOUT_MS }),
     sleepImageBytes(),
-    run('xcrun', ['simctl', 'runtime', 'list', '-j'])
+    run('xcrun', ['simctl', 'runtime', 'list', '-j'], { timeout: QUICK_TIMEOUT_MS })
   ])
   const { totalBytes, usedBytes } = parseSwapUsage(swap.stdout)
   const heldDeleted = parseHeldDeleted(lsof.stdout)

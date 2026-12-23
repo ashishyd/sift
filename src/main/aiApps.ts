@@ -1,7 +1,7 @@
 import { promises as fs } from 'fs'
 import { homedir } from 'os'
 import { join } from 'path'
-import { run } from './exec'
+import { run, READ_TIMEOUT_MS, QUICK_TIMEOUT_MS } from './exec'
 import type { AiAppComponent, AiAppUsage, AiAppsReport, RiskLevel } from '../shared/types'
 
 const home = homedir()
@@ -192,13 +192,13 @@ async function sizeBytes(p: string): Promise<number> {
   } catch {
     return 0
   }
-  const { stdout } = await run('du', ['-sk', p])
+  const { stdout } = await run('du', ['-sk', p], { timeout: READ_TIMEOUT_MS })
   const kb = parseInt(stdout.trim().split(/\s+/)[0] ?? '0', 10)
   return Number.isFinite(kb) ? kb * 1024 : 0
 }
 
 async function runningProcessPaths(): Promise<string[]> {
-  const { stdout } = await run('ps', ['-axo', 'comm='])
+  const { stdout } = await run('ps', ['-axo', 'comm='], { timeout: QUICK_TIMEOUT_MS })
   return stdout.split('\n')
 }
 

@@ -33,7 +33,8 @@ empty it yourself. The few actions that are permanent are called out in
 ### Find and clear space
 
 - **Overview.** The headline shows how much can go and how much of it rebuilds
-  itself. Categories are grouped under *Comes back on its own*, *Look before you
+  itself. *Your files* are listed with their sizes but left out of that total.
+  Categories are grouped under *Comes back on its own*, *Look before you
   clear* and *Your files. Sift only points.*
 - **Risk labels.** Every category is marked `safe`, `caution` or `review`, so you
   know before you clear.
@@ -84,11 +85,17 @@ running and can quit it before you clear.
 ### Stay ahead of low disk space
 
 - **Low-space alerts.** Get a macOS notification when free space on your startup
-  disk drops below a limit you choose (20 GB by default). Clicking it opens Sift.
-  Alerts do not repeat while you hover near the limit, and remind you at most
-  once a day if you stay low. Configure or turn off in Settings.
+  disk drops below a limit you choose (20 GB by default), and again at 10 GB and
+  5 GB. It quotes what is safe to clear and what emptying the Trash would free.
+  While you stay low you are reminded at most once a day.
+- **Other disk warnings.** At most one a day: the disk will be full within a week,
+  free space fell sharply between scans, or a folder Sift could read is now
+  refused. One switch in Settings turns all notifications off. Nothing is ever
+  cleared for you.
+- **Open at login.** Optional. Sift starts in the menu bar without a window.
 - **Stays fresh on its own.** After your first scan, Sift rescans without being
-  asked: a few seconds after launch, after your Mac wakes, when you return to the
+  asked: a few seconds after launch, after your Mac wakes, when your charger is plugged
+  in, when you return to the
   window and the data is over 30 minutes old, and when free space drops 5 GB or
   more below what the last scan saw (adjustable). It never scans twice within 10
   minutes and skips automatic scans on battery, except at launch and on a

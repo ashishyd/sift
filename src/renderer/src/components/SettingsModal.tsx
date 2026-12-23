@@ -28,6 +28,9 @@ export default function SettingsModal(): React.JSX.Element | null {
   const saveScanPreferences = useSiftStore((s) => s.saveScanPreferences)
   const categoryDefs = useSiftStore((s) => s.categoryDefs)
   const loadCategoryDefs = useSiftStore((s) => s.loadCategoryDefs)
+  const openAtLogin = useSiftStore((s) => s.openAtLogin)
+  const loadOpenAtLogin = useSiftStore((s) => s.loadOpenAtLogin)
+  const setOpenAtLogin = useSiftStore((s) => s.setOpenAtLogin)
   const loadAiBrief = useSiftStore((s) => s.loadAiBrief)
   const [brief, setBrief] = useState<string | null>(null)
   const [tab, setTab] = useState<SettingsTab>('access')
@@ -43,6 +46,7 @@ export default function SettingsModal(): React.JSX.Element | null {
     refreshClearHistory()
     loadScanPreferences()
     loadCategoryDefs()
+    loadOpenAtLogin()
   }, [
     open,
     permissions,
@@ -51,7 +55,8 @@ export default function SettingsModal(): React.JSX.Element | null {
     refreshIgnoredPaths,
     refreshClearHistory,
     loadScanPreferences,
-    loadCategoryDefs
+    loadCategoryDefs,
+    loadOpenAtLogin
   ])
 
   useEffect(() => {
@@ -253,6 +258,25 @@ export default function SettingsModal(): React.JSX.Element | null {
                   {ruleRow('Rescan from the menu bar every', 'backgroundScanHours', 'hours')}
                 </div>
 
+                {openAtLogin !== null && (
+                  <div className="rounded-xl border border-[var(--sift-border)] bg-[var(--sift-surface)] p-3.5 space-y-2">
+                    <label className="flex items-center gap-2 text-[13px] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={openAtLogin !== 'off'}
+                        onChange={() => setOpenAtLogin(openAtLogin === 'off')}
+                        className="accent-[var(--sift-accent)]"
+                      />
+                      Open Sift at login
+                    </label>
+                    <p className="text-[12px] text-[var(--sift-text-muted)]">
+                      {openAtLogin === 'needs-approval'
+                        ? 'Waiting for you: allow Sift in System Settings → General → Login Items.'
+                        : 'Starts in the menu bar without a window. Applies at once.'}
+                    </p>
+                  </div>
+                )}
+
                 <div className="rounded-xl border border-[var(--sift-border)] bg-[var(--sift-surface)] p-3.5 space-y-2">
                   <label className="flex items-center gap-2 text-[13px] cursor-pointer">
                     <input
@@ -263,7 +287,7 @@ export default function SettingsModal(): React.JSX.Element | null {
                       }
                       className="accent-[var(--sift-accent)]"
                     />
-                    Notify me when free space runs low
+                    Notify me about low space and other disk problems
                   </label>
                   {draft.lowSpaceAlertsEnabled && (
                     <div className="-mx-3.5 border-t border-[var(--sift-border)]">
@@ -285,7 +309,7 @@ export default function SettingsModal(): React.JSX.Element | null {
                     Rescan automatically when things change
                   </label>
                   <p className="text-[12px] text-[var(--sift-text-muted)]">
-                    On launch, after wake, when you return to Sift and when free space drops.
+                    On launch, after wake or plugging in, when you return to Sift and when space drops.
                     Skipped on battery.
                   </p>
                   {draft.autoScanEnabled && (

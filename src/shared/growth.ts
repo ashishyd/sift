@@ -4,11 +4,11 @@ const MAX_SNAPSHOTS = 90
 const MIN_GAP_MS = 60 * 60 * 1000
 const DAY_MS = 86_400_000
 
-/** Missing and permission-denied categories are left out: their 0 would read as "shrank". */
+/** Missing, permission-denied and timed-out categories are left out: their 0 would read as "shrank". */
 export function snapshotOf(summary: ScanSummary): ScanSnapshot {
   const categories: Record<string, number> = {}
   for (const c of summary.categories) {
-    if (!c.missing && !c.permissionDenied) categories[c.id] = c.totalSizeBytes
+    if (!c.missing && !c.permissionDenied && !c.timedOut) categories[c.id] = c.totalSizeBytes
   }
   return {
     at: summary.scannedAt,
@@ -43,11 +43,17 @@ export function categoryGrowth(prev: ScanSnapshot, curr: ScanSnapshot): Category
     .sort((a, b) => b.deltaBytes - a.deltaBytes)
 }
 
-/** Linear estimate from oldest to newest free space. Null if under a day of data or not shrinking. */
+/** Older points would let one past clean-up hide a disk that is filling now. */
+const FORECAST_DAYS = 7
+
+/** Linear estimate over the last week. Null if under a day of data or not shrinking. */
 export function daysUntilFull(list: ScanSnapshot[]): number | null {
-  if (list.length < 2) return null
-  const first = list[0]
   const last = list[list.length - 1]
+  const recent = list.filter(
+    (s) => Date.parse(last.at) - Date.parse(s.at) <= FORECAST_DAYS * DAY_MS
+  )
+  if (recent.length < 2) return null
+  const first = recent[0]
   const days = (new Date(last.at).getTime() - new Date(first.at).getTime()) / DAY_MS
   const lostPerDay = (first.freeBytes - last.freeBytes) / days
   if (days < 1 || !(lostPerDay > 0)) return null

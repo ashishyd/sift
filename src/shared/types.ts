@@ -34,7 +34,12 @@ export interface CategoryResult {
   missing: boolean
   /** true if scanning hit an EPERM/EACCES (TCC privacy) error — results may be incomplete. */
   permissionDenied: boolean
+  /** A command ran out of time, so sizes may be short. */
+  timedOut?: boolean
 }
+
+/** null = not available (development build, or not macOS). */
+export type OpenAtLogin = 'on' | 'off' | 'needs-approval' | null
 
 export type PermissionStatus = 'granted' | 'denied'
 

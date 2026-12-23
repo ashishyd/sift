@@ -10,6 +10,7 @@ import type {
   DuplicatesResult,
   FolderListing,
   HiddenSpaceReport,
+  OpenAtLogin,
   RiskLevel,
   ScanPreferences,
   ScanSnapshot,
@@ -58,8 +59,6 @@ const api = {
   clearApiKey: (): Promise<void> => ipcRenderer.invoke('sift:clearApiKey'),
   confirmTrash: (count: number, sizeLabel: string): Promise<boolean> =>
     ipcRenderer.invoke('sift:confirmTrash', count, sizeLabel),
-  confirmEmptyTrash: (sizeLabel: string): Promise<boolean> =>
-    ipcRenderer.invoke('sift:confirmEmptyTrash', sizeLabel),
   checkPermissions: (): Promise<AccessCheck[]> => ipcRenderer.invoke('sift:checkPermissions'),
   openPrivacySettings: (pane: PrivacyPane): Promise<void> =>
     ipcRenderer.invoke('sift:openPrivacySettings', pane),
@@ -69,6 +68,9 @@ const api = {
   unignorePath: (path: string): Promise<string[]> => ipcRenderer.invoke('sift:unignorePath', path),
   getClearHistory: (): Promise<ClearHistoryEntry[]> => ipcRenderer.invoke('sift:getClearHistory'),
   getScanHistory: (): Promise<ScanSnapshot[]> => ipcRenderer.invoke('sift:getScanHistory'),
+  getOpenAtLogin: (): Promise<OpenAtLogin> => ipcRenderer.invoke('sift:getOpenAtLogin'),
+  setOpenAtLogin: (enabled: boolean): Promise<OpenAtLogin> =>
+    ipcRenderer.invoke('sift:setOpenAtLogin', enabled),
   getScanPreferences: (): Promise<ScanPreferences> => ipcRenderer.invoke('sift:getScanPreferences'),
   setScanPreferences: (prefs: Partial<ScanPreferences>): Promise<ScanPreferences> =>
     ipcRenderer.invoke('sift:setScanPreferences', prefs),

@@ -18,7 +18,7 @@ export default function DiskLedger(): React.JSX.Element | null {
   const totals = riskTotals(summary.categories)
   const trash = summary.categories.find((c) => c.id === 'trash')
   const used = Math.max(summary.volumeTotalBytes - summary.volumeFreeBytes, 0)
-  const otherUsed = Math.max(used - summary.reclaimableBytes, 0)
+  const otherUsed = Math.max(used - summary.reclaimableBytes - totals.review, 0)
 
   const safeCategories = summary.categories.filter(
     (c) => c.risk === 'safe' && !c.missing && c.totalSizeBytes > 0 && c.items.length > 0

@@ -5,7 +5,7 @@ vi.mock('./scanner', () => ({ listVolumes: vi.fn() }))
 vi.mock('./config', () => ({ getScanPreferences: vi.fn() }))
 vi.mock('./tray', () => ({ getLastScanSummary: vi.fn() }))
 
-import { evaluateAlert } from './spaceMonitor'
+import { evaluateAlert } from './alerts'
 
 const T = 20
 const DAY = 24 * 60 * 60 * 1000

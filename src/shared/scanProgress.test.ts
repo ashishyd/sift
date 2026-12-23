@@ -38,3 +38,10 @@ describe('stepResultFromCategory', () => {
     ).toMatchObject({ state: 'found', partial: true })
   })
 })
+
+describe('a timed-out category', () => {
+  it('is never shown as empty', () => {
+    expect(stepResultFromCategory(cat({ timedOut: true, missing: true })).state).toBe('timeout')
+    expect(stepResultFromCategory(cat({ timedOut: true, totalSizeBytes: 5 })).partial).toBe(true)
+  })
+})

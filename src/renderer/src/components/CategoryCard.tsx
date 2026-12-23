@@ -15,6 +15,7 @@ export default function CategoryCard({ category }: { category: CategoryResult })
   const trashPaths = useSiftStore((s) => s.trashPaths)
   const ignoreItems = useSiftStore((s) => s.ignoreItems)
   const emptyTrash = useSiftStore((s) => s.emptyTrash)
+  const setActiveView = useSiftStore((s) => s.setActiveView)
 
   if (category.missing || (category.items.length === 0 && category.totalSizeBytes === 0)) return null
 
@@ -80,10 +81,16 @@ export default function CategoryCard({ category }: { category: CategoryResult })
             )}
             {!isTrash && selectedCount > 0 && (
               <button
-                onClick={() => trashPaths(paths.filter((p) => selected.has(p)))}
+                // Your own files go through Review, which keeps Move locked until you confirm.
+                onClick={() =>
+                  category.risk === 'review'
+                    ? setActiveView('review')
+                    : trashPaths(paths.filter((p) => selected.has(p)))
+                }
                 className="text-[12.5px] font-medium text-[var(--sift-review)] hover:underline"
               >
-                Move {selectedCount} to {bin}
+                {category.risk === 'review' ? 'Review' : 'Move'} {selectedCount}
+                {category.risk === 'review' ? ' item(s)…' : ` to ${bin}`}
               </button>
             )}
           </div>

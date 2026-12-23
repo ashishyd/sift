@@ -56,11 +56,12 @@ const STEP_LABEL: Record<StepResult['state'], string> = {
   found: '',
   empty: 'Empty',
   missing: 'Not on this machine',
-  denied: 'Not allowed'
+  denied: 'Not allowed',
+  timeout: 'Took too long'
 }
 
 function StepRow({ result }: { result: StepResult }): React.JSX.Element {
-  const warn = result.state === 'denied' || result.partial
+  const warn = result.state === 'denied' || result.state === 'timeout' || result.partial
   return (
     <li className="flex items-center gap-2.5 px-4 py-2.5 text-[12.5px]">
       <span
@@ -166,7 +167,7 @@ export default function Dashboard(): React.JSX.Element {
   }
 
   if (isScanning) {
-    const denied = scanLog.filter((r) => r.state === 'denied' || r.partial)
+    const denied = scanLog.filter((r) => r.state === 'denied' || (r.partial && !r.timedOut))
     return (
       <div className="flex flex-wrap items-start gap-6">
         <section aria-labelledby="scan-h" className="min-w-0 flex-[3_1_420px] space-y-4">
@@ -306,6 +307,8 @@ export default function Dashboard(): React.JSX.Element {
           <p className="text-[13px] text-[var(--sift-text-muted)]">
             <span className="text-[var(--sift-safe)]">{formatBytes(totals.safe)}</span> of it
             rebuilds itself. The rest needs a look first.
+            {totals.review > 0 &&
+              ` Your own files (${formatBytes(totals.review)}) are not counted.`}
           </p>
         </div>
         <div className="flex items-center gap-3 text-[12.5px] text-[var(--sift-text-muted)]">

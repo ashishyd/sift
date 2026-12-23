@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pickWindowsClaudePath } from './claudeCli'
+import { claudeCliArgs, pickWindowsClaudePath } from './claudeCli'
 
 describe('pickWindowsClaudePath', () => {
   it('takes the real .exe when where.exe lists several shims', () => {
@@ -19,5 +19,19 @@ describe('pickWindowsClaudePath', () => {
   it('returns null for the "could not find" message or nothing', () => {
     expect(pickWindowsClaudePath('INFO: Could not find files for the given pattern(s).')).toBeNull()
     expect(pickWindowsClaudePath('')).toBeNull()
+  })
+})
+
+describe('claudeCliArgs', () => {
+  const args = claudeCliArgs('system', 'user')
+
+  it('does not use --bare, which never reads the saved login', () => {
+    expect(args).not.toContain('--bare')
+  })
+
+  it('still turns off customizations, tools and session files', () => {
+    expect(args).toContain('--safe-mode')
+    expect(args).toContain('--no-session-persistence')
+    expect(args[args.indexOf('--tools') + 1]).toBe('')
   })
 })

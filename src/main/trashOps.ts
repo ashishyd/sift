@@ -1,10 +1,11 @@
-import { shell } from 'electron'
+import { dialog, shell } from 'electron'
 import { promises as fs } from 'fs'
 import { homedir } from 'os'
 import { join } from 'path'
 import { run } from './exec'
 import { platform } from './platform'
 import { emptyRecycleBin, recycleBinBytes } from './winScan'
+import { trashName } from '../shared/platform'
 import type { TrashResult } from '../shared/types'
 
 /** Moves paths to the macOS Trash (Finder-recoverable) — never a permanent delete. */
@@ -27,10 +28,28 @@ export async function moveToTrash(paths: string[]): Promise<TrashResult> {
   return { succeeded, failed, freedBytes }
 }
 
-/** Permanently empties the Finder Trash via AppleScript. */
+async function confirmEmpty(bytes: number): Promise<void> {
+  const bin = trashName(platform)
+  const gb = bytes / 1024 ** 3
+  const amount = gb >= 1 ? `${gb.toFixed(1)} GB` : `${Math.ceil(gb * 1024)} MB`
+  const size = bytes > 0 ? `This frees about ${amount} and ` : 'This '
+  const { response } = await dialog.showMessageBox({
+    type: 'warning',
+    buttons: [`Empty ${bin}`, 'Cancel'],
+    defaultId: 1,
+    cancelId: 1,
+    title: `Empty ${bin}?`,
+    message: `Permanently delete everything in ${bin}?`,
+    detail: `${size}cannot be undone.`
+  })
+  if (response !== 0) throw new Error('Cancelled')
+}
+
+/** Permanently empties the Trash, after a native confirmation. */
 export async function emptyTrash(): Promise<{ freedBytes: number }> {
   if (platform === 'win') {
     const freedBytes = await recycleBinBytes()
+    await confirmEmpty(freedBytes)
     const { stderr, code } = await emptyRecycleBin()
     if (code !== 0) throw new Error(stderr.trim() || 'Could not empty the Recycle Bin')
     return { freedBytes }
@@ -43,6 +62,8 @@ export async function emptyTrash(): Promise<{ freedBytes: number }> {
     freedBytes = 0
   }
 
+  await confirmEmpty(freedBytes)
+
   const { stderr } = await run('osascript', ['-e', 'tell application "Finder" to empty trash'])
   if (stderr && /error/i.test(stderr)) {
     throw new Error(stderr.trim() || 'Could not empty Trash')
@@ -53,7 +74,8 @@ export async function emptyTrash(): Promise<{ freedBytes: number }> {
 
 async function sizeOf(p: string): Promise<number> {
   try {
-    const st = await fs.stat(p)
+    // lstat: a symlink is trashed as a link, and following it can loop between linked packages.
+    const st = await fs.lstat(p)
     if (!st.isDirectory()) return st.size
     let total = 0
     const entries = await fs.readdir(p, { withFileTypes: true })

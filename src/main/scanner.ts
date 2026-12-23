@@ -1,7 +1,14 @@
 import { promises as fs } from 'fs'
 import { homedir } from 'os'
 import { basename, dirname, join } from 'path'
-import { run, isPermissionError, isPermissionErrno } from './exec'
+import {
+  run,
+  isPermissionError,
+  isPermissionErrno,
+  timeoutCount,
+  READ_TIMEOUT_MS,
+  QUICK_TIMEOUT_MS
+} from './exec'
 import { CATEGORY_DEFS, DEV_SEARCH_ROOTS } from './categories'
 import { platform } from './platform'
 import {
@@ -16,7 +23,8 @@ import {
 import {
   USER_CACHES_DEDICATED_NAMES,
   computeReclaimableBytes,
-  dedupeOverlappingCategoryPaths
+  dedupeOverlappingCategoryPaths,
+  withoutPaths
 } from '../shared/reclaimable'
 import { normalizeScanPreferences } from '../shared/preferences'
 import { stepResultFromCategory, type StepResult } from '../shared/scanProgress'
@@ -91,7 +99,7 @@ async function accessState(p: string): Promise<AccessState> {
 /** Size (bytes) of a file or directory via `du`, which is much faster than a JS walk. */
 async function duBytes(p: string): Promise<{ bytes: number; denied: boolean }> {
   if (platform === 'win') return dirSizeBytes(p, () => cancelRequested)
-  const { stdout, stderr } = await run('du', ['-sk', p])
+  const { stdout, stderr } = await run('du', ['-sk', p], { timeout: READ_TIMEOUT_MS })
   const kb = parseInt(stdout.trim().split(/\s+/)[0] ?? '0', 10)
   return {
     bytes: Number.isFinite(kb) ? kb * 1024 : 0,
@@ -243,22 +251,26 @@ async function projectIsActive(
   if (platform === 'win') return projectHasRecentFile(project, minAgeDays, ARTIFACT_DIR_NAMES)
   // Prune every artefact dir and .git so only the project's own files decide staleness.
   const prune = ARTIFACT_DIR_NAMES.flatMap((n) => ['-name', n, '-o']).concat(['-name', '.git'])
-  const { stdout, stderr } = await run('find', [
-    project,
-    '-maxdepth',
-    '4',
-    '(',
-    ...prune,
-    ')',
-    '-prune',
-    '-o',
-    '-type',
-    'f',
-    '-mtime',
-    `-${minAgeDays}`,
-    '-print',
-    '-quit'
-  ])
+  const { stdout, stderr } = await run(
+    'find',
+    [
+      project,
+      '-maxdepth',
+      '4',
+      '(',
+      ...prune,
+      ')',
+      '-prune',
+      '-o',
+      '-type',
+      'f',
+      '-mtime',
+      `-${minAgeDays}`,
+      '-print',
+      '-quit'
+    ],
+    { timeout: READ_TIMEOUT_MS }
+  )
   return { active: stdout.trim().length > 0, denied: isPermissionError(stderr) }
 }
 
@@ -278,20 +290,24 @@ async function scanStaleArtifacts(): Promise<CategoryResult> {
       hunt.paths.forEach((p) => found.add(p))
       continue
     }
-    const { stdout, stderr } = await run('find', [
-      root,
-      '-maxdepth',
-      '6',
-      '-type',
-      'd',
-      '(',
-      '-name',
-      'Library',
-      ...ARTIFACT_DIR_NAMES.flatMap((n) => ['-o', '-name', n]),
-      ')',
-      '-prune',
-      '-print'
-    ])
+    const { stdout, stderr } = await run(
+      'find',
+      [
+        root,
+        '-maxdepth',
+        '6',
+        '-type',
+        'd',
+        '(',
+        '-name',
+        'Library',
+        ...ARTIFACT_DIR_NAMES.flatMap((n) => ['-o', '-name', n]),
+        ')',
+        '-prune',
+        '-print'
+      ],
+      { timeout: READ_TIMEOUT_MS }
+    )
     if (isPermissionError(stderr)) permissionDenied = true
     stdout
       .split('\n')
@@ -316,7 +332,9 @@ async function scanStaleArtifacts(): Promise<CategoryResult> {
     if (!artifactKind(name, parentFiles)) continue
     if (name === 'venv' && (await accessState(join(dir, 'pyvenv.cfg'))) !== 'ok') continue
     if (needsGitIgnore(name)) {
-      const ignored = await run('git', ['-C', project, 'check-ignore', '-q', dir])
+      const ignored = await run('git', ['-C', project, 'check-ignore', '-q', dir], {
+        timeout: QUICK_TIMEOUT_MS
+      })
       if (ignored.code !== 0) continue
     }
     const activity = await projectIsActive(project, minAge)
@@ -379,19 +397,15 @@ async function scanLargeFiles(prefs: ScanPreferences): Promise<CategoryResult> {
       if (hunt.denied) permissionDenied = true
       files = hunt.paths
     } else {
-      const { stdout, stderr } = await run('find', [
-        root,
-        '-type',
-        'f',
-        '-size',
-        `+${sizeKb}`,
-        '-mtime',
-        `+${minAge}`
-      ])
+      const { stdout, stderr } = await run(
+        'find',
+        [root, '-type', 'f', '-size', `+${sizeKb}`, '-mtime', `+${minAge}`],
+        { timeout: READ_TIMEOUT_MS }
+      )
       if (isPermissionError(stderr)) permissionDenied = true
       files = stdout.split('\n').map((l) => l.trim()).filter(Boolean)
     }
-    for (const f of files.slice(0, MAX_ITEMS_PER_CATEGORY)) {
+    for (const f of files) {
       const st = await statItem(f)
       items.push({
         path: f,
@@ -442,17 +456,11 @@ async function scanOrphanedDmgs(): Promise<CategoryResult> {
         if (hunt.denied) permissionDenied = true
         files = hunt.paths
       } else {
-        const { stdout, stderr } = await run('find', [
-          root,
-          '-maxdepth',
-          '3',
-          '-type',
-          'f',
-          '-iname',
-          pattern,
-          '-mtime',
-          `+${minAge}`
-        ])
+        const { stdout, stderr } = await run(
+          'find',
+          [root, '-maxdepth', '3', '-type', 'f', '-iname', pattern, '-mtime', `+${minAge}`],
+          { timeout: READ_TIMEOUT_MS }
+        )
         if (isPermissionError(stderr)) permissionDenied = true
         files = stdout.split('\n').map((l) => l.trim()).filter(Boolean)
       }
@@ -542,7 +550,11 @@ export async function listVolumes(): Promise<{
     const volumes = await listWindowsVolumes()
     return { total: volumes[0]?.totalBytes ?? 0, free: volumes[0]?.freeBytes ?? 0, volumes }
   }
-  const { stdout } = await run('df', ['-k'])
+  // A dead network mount can hang plain df, so fall back to the startup disk alone.
+  const all = await run('df', ['-k'], { timeout: QUICK_TIMEOUT_MS })
+  const { stdout } = all.timedOut
+    ? await run('df', ['-k', '/'], { timeout: QUICK_TIMEOUT_MS })
+    : all
   const volumes = parseDfOutput(stdout)
   const root = volumes.find((v) => v.mountPoint === '/') ?? volumes[0]
   return {
@@ -558,7 +570,7 @@ export async function listRootVolume(): Promise<{ total: number; free: number }>
     const root = (await listWindowsVolumes())[0]
     return { total: root?.totalBytes ?? 0, free: root?.freeBytes ?? 0 }
   }
-  const { stdout } = await run('df', ['-k', '/'])
+  const { stdout } = await run('df', ['-k', '/'], { timeout: QUICK_TIMEOUT_MS })
   const root = parseDfOutput(stdout)[0]
   return { total: root?.totalBytes ?? 0, free: root?.freeBytes ?? 0 }
 }
@@ -584,17 +596,7 @@ function isOpaqueBundle(name: string): boolean {
 export function applyIgnoredPaths(results: CategoryResult[], ignoredPaths: string[]): CategoryResult[] {
   if (ignoredPaths.length === 0) return results
   const ignored = new Set(ignoredPaths)
-  return results.map((c) => {
-    const before = c.items.length
-    const items = c.items.filter((i) => !ignored.has(i.path))
-    const removed = before - items.length
-    return {
-      ...c,
-      items,
-      totalSizeBytes: items.reduce((s, i) => s + i.sizeBytes, 0),
-      matchedItemCount: Math.max(0, (c.matchedItemCount ?? before) - removed)
-    }
-  })
+  return results.map((c) => withoutPaths(c, ignored))
 }
 
 /** Lazy size-sorted listing for Explore drill-down. */
@@ -688,7 +690,11 @@ async function doFullScan(
   // With Full Disk Access, leftover EPERMs are SIP items, so they must not read as "not allowed".
   const fda = await hasFullDiskAccess()
   let last: StepResult | undefined
+  let timeoutsSeen = timeoutCount()
   const finish = (r: CategoryResult): void => {
+    // Categories run one at a time, so a new timeout belongs to the one just finished.
+    if (timeoutCount() > timeoutsSeen) r.timedOut = true
+    timeoutsSeen = timeoutCount()
     results.push(r)
     last = stepResultFromCategory({ ...r, permissionDenied: r.permissionDenied && !fda })
     done++

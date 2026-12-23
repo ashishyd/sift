@@ -91,3 +91,23 @@ describe('daysUntilFull', () => {
     ).toBeNull()
   })
 })
+
+describe('daysUntilFull with old history', () => {
+  it('uses the last week, so an old clean-up does not hide a filling disk', () => {
+    const list = [
+      snap('2026-10-01T00:00:00Z', 5),
+      snap('2026-11-01T00:00:00Z', 44),
+      snap('2026-11-08T00:00:00Z', 30)
+    ]
+    expect(daysUntilFull(list)).toBeCloseTo(15)
+  })
+})
+
+describe('snapshotOf a timed-out category', () => {
+  it('leaves it out, as its size is not the real one', () => {
+    const summary = {
+      categories: [{ id: 'a', totalSizeBytes: 1, timedOut: true }]
+    } as unknown as ScanSummary
+    expect(snapshotOf(summary).categories).toEqual({})
+  })
+})

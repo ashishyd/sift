@@ -1,24 +1,25 @@
 import type { CategoryResult, RiskLevel } from './types'
 
 /**
- * Sum reclaimable space across categories, excluding Trash (already deleted) and
- * never double-counting the same path if it appears in more than one category.
+ * Sum reclaimable space across categories, excluding Trash (already deleted) and "review"
+ * categories (the user's own files, which Sift only points at). Never double-counts the same path if it appears in more than one category.
  *
  * Uses listed items for path identity; when a category's totalSizeBytes exceeds
  * the sum of its listed items (200-item cap), the uncapped remainder is added
  * once per category after unique listed paths are accounted for.
  */
 export function computeReclaimableBytes(categories: CategoryResult[]): number {
+  const counted = categories.filter((c) => c.id !== 'trash' && c.risk !== 'review')
+  const listed = new Set(counted.flatMap((c) => c.items.map((i) => i.path)))
   const seen = new Set<string>()
   let total = 0
 
-  for (const c of categories) {
-    if (c.id === 'trash') continue
-
+  for (const c of counted) {
     let listedSum = 0
     for (const item of c.items) {
       listedSum += item.sizeBytes
-      if (seen.has(item.path)) continue
+      // A file inside a listed folder is already part of that folder's size.
+      if (seen.has(item.path) || hasAncestorIn(item.path, listed)) continue
       seen.add(item.path)
       total += item.sizeBytes
     }
@@ -30,6 +31,36 @@ export function computeReclaimableBytes(categories: CategoryResult[]): number {
   }
 
   return total
+}
+
+/** True when a parent folder of `path` is in the set. Handles both separators. */
+function hasAncestorIn(path: string, set: Set<string>): boolean {
+  for (let i = path.length - 1; i > 0; i--) {
+    if ((path[i] === '/' || path[i] === '\\') && set.has(path.slice(0, i))) return true
+  }
+  return false
+}
+
+/**
+ * Drop `gone` paths, and anything inside them, from a category. The total is reduced by what was
+ * dropped, never re-summed: a capped category's total also covers items that are not listed.
+ */
+export function withoutPaths(c: CategoryResult, gone: Set<string>): CategoryResult {
+  const items: CategoryResult['items'] = []
+  let removedBytes = 0
+  for (const item of c.items) {
+    if (gone.has(item.path) || hasAncestorIn(item.path, gone)) removedBytes += item.sizeBytes
+    else items.push(item)
+  }
+  return {
+    ...c,
+    items,
+    totalSizeBytes: Math.max(0, c.totalSizeBytes - removedBytes),
+    matchedItemCount: Math.max(
+      0,
+      (c.matchedItemCount ?? c.items.length) - (c.items.length - items.length)
+    )
+  }
 }
 
 /**
@@ -59,7 +90,8 @@ export const PATH_OVERLAP_PREFERENCE: Array<[string, string]> = [
   ['downloads-old', 'large-files'],
   // Old Disk Images are more specific than both Old Downloads and Large Files.
   ['orphaned-dmgs', 'downloads-old'],
-  ['orphaned-dmgs', 'large-files']
+  ['orphaned-dmgs', 'large-files'],
+  ['node-modules', 'large-files']
 ]
 
 /** Remove paths from secondary categories that already appear in a preferred category. */
@@ -74,20 +106,8 @@ export function dedupeOverlappingCategoryPaths(results: CategoryResult[]): Categ
     const preferredPaths = new Set(preferred.items.map((i) => i.path))
     if (preferredPaths.size === 0) continue
 
-    const items = secondary.items.filter((i) => !preferredPaths.has(i.path))
-    const removedBytes = secondary.items
-      .filter((i) => preferredPaths.has(i.path))
-      .reduce((s, i) => s + i.sizeBytes, 0)
-
-    const removedCount = secondary.items.length - items.length
-    const next: CategoryResult = {
-      ...secondary,
-      items,
-      totalSizeBytes: Math.max(0, secondary.totalSizeBytes - removedBytes),
-      matchedItemCount: Math.max(0, (secondary.matchedItemCount ?? secondary.items.length) - removedCount),
-      missing: items.length === 0 && secondary.missing
-    }
-    byId.set(secondaryId, next)
+    const next = withoutPaths(secondary, preferredPaths)
+    byId.set(secondaryId, { ...next, missing: next.items.length === 0 && secondary.missing })
   }
 
   return results.map((c) => byId.get(c.id) ?? c)

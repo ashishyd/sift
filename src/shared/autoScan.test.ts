@@ -96,3 +96,12 @@ describe('decideAutoScan', () => {
     })
   })
 })
+
+describe('power returning', () => {
+  it('rescans only when the data is stale', () => {
+    expect(decideAutoScan(base('power'))).toEqual({ run: false, reason: 'fresh' })
+    expect(decideAutoScan(base('power', { lastScanAt: NOW - FOCUS_STALE_MS }))).toEqual({
+      run: true
+    })
+  })
+})

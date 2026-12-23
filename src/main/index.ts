@@ -9,6 +9,7 @@ import { scanAiApps } from './aiApps'
 import { scanHiddenSpace, quitApp, deleteSnapshots, deleteSimulatorRuntime } from './hiddenSpace'
 import { emptyTrash, moveToTrash } from './trashOps'
 import { platform } from './platform'
+import { getOpenAtLogin, setOpenAtLogin, wasOpenedAtLogin } from './loginItem'
 import { trashName } from '../shared/platform'
 import { getSuggestion, askAboutScan, hasClaudeCli, aiBriefPreview } from './ai'
 import {
@@ -90,7 +91,20 @@ function ensureWindow(): BrowserWindow {
   return mainWindow
 }
 
+// Packaged only: `pnpm dev` shares the app name and would quit while the installed Sift runs.
+const isOnlyCopy = !app.isPackaged || app.requestSingleInstanceLock()
+if (!isOnlyCopy) app.quit()
+
+app.on('second-instance', () => {
+  const win = ensureWindow()
+  if (win.isMinimized()) win.restore()
+  win.show()
+  win.focus()
+})
+
 app.whenReady().then(() => {
+  if (!isOnlyCopy) return
+
   electronApp.setAppUserModelId('app.sift.desktop')
 
   if (process.platform === 'darwin') {
@@ -101,7 +115,8 @@ app.whenReady().then(() => {
     optimizer.watchWindowShortcuts(window)
   })
 
-  ensureWindow()
+  if (wasOpenedAtLogin()) app.dock?.hide()
+  else ensureWindow()
 
   // Windows keeps running in the notification area like macOS does in the menu bar.
   if (platform !== 'other') {
@@ -185,6 +200,11 @@ app.whenReady().then(() => {
   ipcMain.handle('sift:getClearHistory', async () => getClearHistory())
   ipcMain.handle('sift:getScanHistory', async () => getScanHistory())
 
+  ipcMain.handle('sift:getOpenAtLogin', async () => getOpenAtLogin())
+  ipcMain.handle('sift:setOpenAtLogin', async (_event, enabled: unknown) =>
+    setOpenAtLogin(enabled === true)
+  )
+
   ipcMain.handle('sift:getScanPreferences', async () => getScanPreferences())
   ipcMain.handle('sift:setScanPreferences', async (_event, prefs: Partial<ScanPreferences>) => {
     const next = await setScanPreferences(prefs)
@@ -226,19 +246,6 @@ app.whenReady().then(() => {
       title: `Move to ${bin}?`,
       message: `Move ${count} item(s) to ${bin}?`,
       detail: `This will free up roughly ${sizeLabel}. Items go to ${bin} and can be restored until you empty it.`
-    })
-    return result.response === 0
-  })
-
-  ipcMain.handle('sift:confirmEmptyTrash', async (_event, sizeLabel: string) => {
-    const result = await dialog.showMessageBox(ensureWindow(), {
-      type: 'warning',
-      buttons: [`Empty ${bin}`, 'Cancel'],
-      defaultId: 1,
-      cancelId: 1,
-      title: `Empty ${bin}?`,
-      message: `Permanently delete everything in ${bin}?`,
-      detail: `This frees about ${sizeLabel} and cannot be undone. Items currently in ${bin} will be permanently deleted.`
     })
     return result.response === 0
   })

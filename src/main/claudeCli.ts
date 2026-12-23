@@ -1,8 +1,8 @@
 import { execFile } from 'child_process'
 import { promises as fs } from 'fs'
-import { homedir } from 'os'
+import { homedir, tmpdir } from 'os'
 import { join } from 'path'
-import { run } from './exec'
+import { run, QUICK_TIMEOUT_MS } from './exec'
 import { platform } from './platform'
 
 const CLI_TIMEOUT_MS = 60_000
@@ -62,7 +62,9 @@ async function findClaudeCliPath(): Promise<string | null> {
 
   const shell = process.env.SHELL || '/bin/zsh'
   try {
-    const { stdout, code } = await run(shell, ['-ilc', 'command -v claude'])
+    const { stdout, code } = await run(shell, ['-ilc', 'command -v claude'], {
+      timeout: QUICK_TIMEOUT_MS
+    })
     const p = stdout.trim().split('\n').filter(Boolean).pop()
     if (code === 0 && p) {
       cachedPath = p
@@ -85,6 +87,28 @@ interface CliJsonResult {
   is_error?: boolean
 }
 
+/**
+ * `--safe-mode` turns off hooks, plugins and CLAUDE.md but keeps the saved login, which `--bare`
+ * does not. No tools: the prompt contains file names, which must never be able to make it act.
+ */
+export function claudeCliArgs(systemPrompt: string, userPrompt: string): string[] {
+  return [
+    '-p',
+    userPrompt,
+    '--safe-mode',
+    '--strict-mcp-config',
+    '--no-session-persistence',
+    '--tools',
+    '',
+    '--output-format',
+    'json',
+    '--system-prompt',
+    systemPrompt,
+    '--model',
+    'haiku'
+  ]
+}
+
 /** Runs a single one-shot query against the user's local, already-authenticated Claude Code CLI — no Anthropic API key needed. */
 export async function runClaudeCli(systemPrompt: string, userPrompt: string): Promise<string> {
   const cliPath = await findClaudeCliPath()
@@ -95,18 +119,9 @@ export async function runClaudeCli(systemPrompt: string, userPrompt: string): Pr
   const stdout = await new Promise<string>((resolvePromise, reject) => {
     execFile(
       cliPath,
-      [
-        '-p',
-        userPrompt,
-        '--bare',
-        '--output-format',
-        'json',
-        '--system-prompt',
-        systemPrompt,
-        '--model',
-        'haiku'
-      ],
-      { maxBuffer: 1024 * 1024 * 16, timeout: CLI_TIMEOUT_MS },
+      claudeCliArgs(systemPrompt, userPrompt),
+      // Run from the temp folder so no project's files or settings are picked up.
+      { maxBuffer: 1024 * 1024 * 16, timeout: CLI_TIMEOUT_MS, cwd: tmpdir() },
       (error, out, stderr) => {
         if (error && !out) {
           reject(new Error(stderr?.trim() || error.message))
