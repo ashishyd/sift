@@ -52,10 +52,12 @@ export function localHeuristicSuggestion(summary: ScanSummary): RawSuggestion {
     .filter((c) => c.risk === 'safe')
     .reduce((s, c) => s + c.totalSizeBytes, 0)
 
+  const covered = summary.categories.filter(
+    (c) => !c.missing && c.totalSizeBytes > 0 && c.id !== 'trash' && c.risk !== 'review'
+  )
+
   return {
-    summary: `Local scan found ${formatBytes(summary.reclaimableBytes)} of reclaimable space across ${
-      summary.categories.filter((c) => !c.missing).length
-    } categories. ${formatBytes(totalSafe)} is in caches and build artifacts that tools regenerate automatically. Add a Claude API key or install Claude Code in Settings for tailored, plain-English guidance.`,
+    summary: `Local scan found ${formatBytes(summary.reclaimableBytes)} of reclaimable space across ${covered.length} categories. ${formatBytes(totalSafe)} is in caches and build artifacts that tools regenerate automatically. Add a Claude API key or install Claude Code in Settings for tailored, plain-English guidance.`,
     recommendations
   }
 }

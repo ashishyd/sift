@@ -80,7 +80,7 @@ const MAC_CATEGORY_DEFS: CategoryDef[] = [
   },
   {
     id: 'dev-tool-caches',
-    label: 'Gradle / Cargo / pip / CocoaPods',
+    label: 'Gradle / Cargo / pip / uv / Go / Bun',
     description: 'Language and mobile package caches. Regenerated on the next build or install.',
     risk: 'safe',
     paths: [
@@ -89,7 +89,10 @@ const MAC_CATEGORY_DEFS: CategoryDef[] = [
       h('.cargo', 'git'),
       h('.cache', 'pip'),
       h('Library', 'Caches', 'pip'),
-      h('Library', 'Caches', 'CocoaPods')
+      h('Library', 'Caches', 'CocoaPods'),
+      h('.cache', 'uv'),
+      h('.bun', 'install', 'cache'),
+      h('go', 'pkg', 'mod')
     ]
   },
   {
@@ -110,12 +113,34 @@ const MAC_CATEGORY_DEFS: CategoryDef[] = [
     id: 'ai-model-caches',
     label: 'Local AI models',
     description:
-      'Hugging Face and LM Studio model downloads. Re-downloaded when a tool needs them, which can be many GB and may need a login.',
+      'Hugging Face, LM Studio and Ollama model downloads. Re-downloaded when a tool needs them, which can be many GB and may need a login.',
     risk: 'caution',
     paths: [
       h('.cache', 'huggingface', 'hub'),
       h('.lmstudio', 'models'),
-      h('.cache', 'lm-studio', 'models')
+      h('.cache', 'lm-studio', 'models'),
+      h('.ollama', 'models')
+    ]
+  },
+  {
+    id: 'maven-repo',
+    label: 'Maven repository',
+    description:
+      'Downloaded Java dependencies. Can also hold artifacts you built and installed locally, which cannot be downloaded again.',
+    risk: 'review',
+    paths: [h('.m2', 'repository')]
+  },
+  {
+    id: 'node-versions',
+    label: 'Installed Node versions',
+    description:
+      'Node versions from nvm, fnm and Volta. Keep the ones your projects use; global packages go with them.',
+    risk: 'review',
+    paths: [
+      h('.nvm', 'versions', 'node'),
+      h('.local', 'share', 'fnm', 'node-versions'),
+      h('Library', 'Application Support', 'fnm', 'node-versions'),
+      h('.volta', 'tools', 'image', 'node')
     ]
   },
   {

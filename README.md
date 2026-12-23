@@ -69,6 +69,8 @@ space is hiding and lets you reclaim it without rebooting:
   memory, with a Quit button for each.
 - **Simulator runtimes.** List installed iOS and tvOS simulator runtimes with
   size and last-used date, and delete the ones you no longer test on.
+- **Simulator devices.** List each device with the space its apps and data use.
+  Deleting one is permanent and asks first.
 - **Time Machine local snapshots.** See and delete on-disk restore points.
 - **Temporary files.** The per-user temp folder is scanned as its own category.
 - **Before and after.** Bars compare free space now, after a restart, and after
@@ -89,8 +91,9 @@ running and can quit it before you clear.
   5 GB. It quotes what is safe to clear and what emptying the Trash would free.
   While you stay low you are reminded at most once a day.
 - **Other disk warnings.** At most one a day: the disk will be full within a week,
-  free space fell sharply between scans, or a folder Sift could read is now
-  refused. One switch in Settings turns all notifications off. Nothing is ever
+  free space fell sharply between scans, a folder Sift could read is now
+  refused, or (weekly) 10 GB or more is safe to clear. *Snooze alerts for a day*
+  in the menu bar holds back everything except "almost full". One switch in Settings turns all notifications off. Nothing is ever
   cleared for you.
 - **Open at login.** Optional. Sift starts in the menu bar without a window.
 - **Stays fresh on its own.** After your first scan, Sift rescans without being
@@ -176,8 +179,9 @@ on a real Windows machine yet.
 
 App caches, browser caches (Chrome, Firefox, Safari, Edge, Arc, Brave), Xcode
 DerivedData, Archives and iOS DeviceSupport, Simulator caches and runtimes,
-npm/pnpm/yarn, Gradle/Cargo/pip/CocoaPods, Homebrew cache, Docker Desktop data,
-local AI models (Hugging Face, LM Studio), Android emulator images, VM and
+npm/pnpm/yarn, Gradle/Cargo/pip/CocoaPods/uv/Go/Bun, Maven repository, installed
+Node versions (nvm, fnm, Volta), Homebrew cache, Docker Desktop data,
+local AI models (Hugging Face, LM Studio, Ollama), Android emulator images, VM and
 container disks (OrbStack, Colima, Lima, UTM, Android AVDs),
 Trash, log files, temporary files, old Downloads, old disk images (DMG/ISO/PKG),
 iOS device backups, Mail downloads, Messages attachments, Pictures and Photos

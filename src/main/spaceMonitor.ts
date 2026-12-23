@@ -15,22 +15,51 @@ let timer: ReturnType<typeof setTimeout> | null = null
 let polling = false
 let getWindow: () => BrowserWindow | null = () => null
 let peekWindow: () => BrowserWindow | null = () => null
+let onSnoozeChange: () => void = () => {}
+
+const SNOOZE_MS = 24 * 60 * 60 * 1000
+
+async function loadState(): Promise<AlertState> {
+  state ??= { ...INITIAL_ALERT_STATE, ...(await loadAlertState()) }
+  return state
+}
+
+export function isSnoozed(): boolean {
+  return (state?.snoozedUntil ?? 0) > Date.now()
+}
+
+/** Menu-bar item: snooze for a day, or resume if already snoozed. */
+export async function toggleSnooze(): Promise<void> {
+  const current = await loadState()
+  state = { ...current, snoozedUntil: isSnoozed() ? null : Date.now() + SNOOZE_MS }
+  await saveAlertState(state)
+  onSnoozeChange()
+}
+
+export function watchSnooze(cb: () => void): void {
+  onSnoozeChange = cb
+  // Restores the menu label after a restart.
+  void loadState().then(cb)
+}
 
 async function maybeAlert(free: number, prefs: ScanPreferences): Promise<void> {
-  state ??= { ...INITIAL_ALERT_STATE, ...(await loadAlertState()) }
   const [summary, history] = await Promise.all([getLastScanSummary(), getScanHistory()])
+  // Read after the awaits, so a snooze clicked meanwhile is not overwritten.
+  const current = await loadState()
   const { alert, next } = decideAlert({
     free,
     thresholdGb: prefs.lowSpaceThresholdGb,
     dropGb: prefs.autoScanDropGb,
     summary,
     history,
-    state,
+    state: current,
     now: Date.now()
   })
-  const changed = JSON.stringify(next) !== JSON.stringify(state)
+  const changed = JSON.stringify(next) !== JSON.stringify(current)
+  const snoozeEnded = current.snoozedUntil !== null && next.snoozedUntil === null
   state = next
   if (changed) await saveAlertState(next)
+  if (snoozeEnded) onSnoozeChange()
   if (!alert) return
 
   const n = new Notification({ title: alert.title, body: alert.body })

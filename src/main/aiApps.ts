@@ -72,10 +72,10 @@ export const AI_APP_DEFS: AiAppDef[] = [
       {
         id: 'agent-sessions',
         label: 'Agent-mode sessions',
-        description: 'Working files from past agent-mode sessions.',
+        description: 'Working files and history from past agent-mode sessions.',
         path: h('Library', 'Application Support', 'Claude', 'local-agent-mode-sessions'),
         risk: 'review',
-        clearable: true
+        clearable: false
       },
       {
         id: 'cli-transcripts',

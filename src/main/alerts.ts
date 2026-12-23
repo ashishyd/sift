@@ -14,6 +14,8 @@ const CRITICAL_LEVELS_GB = [10, 5]
 /** Below this the Trash is not worth a mention. */
 const TRASH_WORTH_MENTIONING = 5 * GB
 const FILLING_DAYS = 7
+/** Safe-to-clear space worth a weekly mention. */
+const WEEKLY_MIN_SAFE = 10 * GB
 
 export interface LowSpaceState {
   armed: boolean
@@ -28,6 +30,9 @@ export interface AlertState extends LowSpaceState {
   /** Timestamp of the scan point whose drop was reported. */
   dropAt: string | null
   fillingAt: number | null
+  weeklyAt: number | null
+  /** Set from the menu bar. Holds back everything except "almost full". */
+  snoozedUntil: number | null
   /** Categories macOS refused last time. null = no scan seen yet. */
   denied: string[] | null
 }
@@ -39,6 +44,8 @@ export const INITIAL_ALERT_STATE: AlertState = {
   lastExtraAt: null,
   dropAt: null,
   fillingAt: null,
+  weeklyAt: null,
+  snoozedUntil: null,
   denied: null
 }
 
@@ -93,6 +100,10 @@ export function decideAlert(i: AlertInput): { alert: Alert | null; next: AlertSt
   // The lowest level we are under. Levels at or above the user's own limit would only repeat it.
   const level = CRITICAL_LEVELS_GB.filter((l) => l < i.thresholdGb && i.free < l * GB).pop()
   const critical = level !== undefined && (next.criticalGb === null || level < next.criticalGb)
+
+  if (next.snoozedUntil !== null && i.now >= next.snoozedUntil) next.snoozedUntil = null
+  // Held back, not marked as sent: it goes out when the snooze ends.
+  if (next.snoozedUntil !== null && !critical) return { alert: null, next: i.state }
 
   if (critical || low.alert) {
     if (critical) {
@@ -165,6 +176,7 @@ function extraAlert(i: AlertInput, next: AlertState): { alert: Alert | null; nex
   }
 
   if (!i.summary) return { alert: null, next }
+
   const denied = i.summary.categories.filter((c) => c.permissionDenied)
   const ids = denied.map((c) => c.id)
   const before = i.state.denied
@@ -181,5 +193,14 @@ function extraAlert(i: AlertInput, next: AlertState): { alert: Alert | null; nex
     // Held back: stay "not yet told" so it is sent tomorrow.
     next.denied = ids.filter((id) => before?.includes(id))
   }
+
+  // Last, so a problem alert always wins the day over good news.
+  const safe = riskTotals(i.summary.categories).safe
+  const weeklyDue = next.weeklyAt === null || i.now - next.weeklyAt >= 7 * DAY_MS
+  if (allowed && fresh && weeklyDue && safe >= WEEKLY_MIN_SAFE) {
+    next.weeklyAt = i.now
+    return send(`${gb(safe)} is safe to clear`, 'Caches and build files. Open Sift to clear them.')
+  }
+
   return { alert: null, next }
 }

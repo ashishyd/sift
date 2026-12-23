@@ -6,7 +6,13 @@ import { listFolder, requestScanCancel } from './scanner'
 import { runAndStoreScan, requestAutoScan, startAutoScan } from './autoScan'
 import { findDuplicates } from './duplicates'
 import { scanAiApps } from './aiApps'
-import { scanHiddenSpace, quitApp, deleteSnapshots, deleteSimulatorRuntime } from './hiddenSpace'
+import {
+  scanHiddenSpace,
+  quitApp,
+  deleteSnapshots,
+  deleteSimulatorRuntime,
+  deleteSimulatorDevice
+} from './hiddenSpace'
 import { emptyTrash, moveToTrash } from './trashOps'
 import { platform } from './platform'
 import { getOpenAtLogin, setOpenAtLogin, wasOpenedAtLogin } from './loginItem'
@@ -29,8 +35,20 @@ import {
   setScanPreferences
 } from './config'
 import { checkAllPermissions, openPrivacySettings, type PrivacyPane } from './permissions'
-import { startSpaceMonitor, checkSpaceNow } from './spaceMonitor'
-import { createTray, getLastScanSummary, setLastScanSummary, rescheduleBackgroundScan } from './tray'
+import {
+  startSpaceMonitor,
+  checkSpaceNow,
+  isSnoozed,
+  toggleSnooze,
+  watchSnooze
+} from './spaceMonitor'
+import {
+  createTray,
+  getLastScanSummary,
+  setLastScanSummary,
+  rescheduleBackgroundScan,
+  refreshTrayMenu
+} from './tray'
 import { CATEGORY_DEFS } from './categories'
 import type { ScanPreferences, ScanSummary } from '../shared/types'
 import type { Tray } from 'electron'
@@ -128,8 +146,11 @@ app.whenReady().then(() => {
           // best-effort from the menu bar
         }
       },
-      periodic: () => void requestAutoScan('periodic')
+      periodic: () => void requestAutoScan('periodic'),
+      isSnoozed,
+      toggleSnooze
     })
+    watchSnooze(refreshTrayMenu)
     startAutoScan(() => mainWindow)
     startSpaceMonitor(ensureWindow, () => mainWindow)
   }
@@ -153,6 +174,9 @@ app.whenReady().then(() => {
   ipcMain.handle('sift:quitApp', async (_event, name: string) => quitApp(name))
   ipcMain.handle('sift:deleteSimulatorRuntime', async (_event, id: string, name: string) =>
     deleteSimulatorRuntime(id, name)
+  )
+  ipcMain.handle('sift:deleteSimulatorDevice', async (_event, id: string, name: string) =>
+    deleteSimulatorDevice(id, name)
   )
   ipcMain.handle('sift:deleteSnapshots', async (_event, dates: string[]) => deleteSnapshots(dates))
 

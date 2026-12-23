@@ -12,6 +12,8 @@ export interface TrayHooks {
   scanNow: () => Promise<void>
   /** The periodic background timer fired. */
   periodic: () => void
+  isSnoozed: () => boolean
+  toggleSnooze: () => Promise<void>
 }
 
 let tray: Tray | null = null
@@ -52,6 +54,11 @@ function trayIcon(): Electron.NativeImage {
   icon.addRepresentation({ scaleFactor: 2, buffer: readFileSync(trayIconAsset2x) })
   icon.setTemplateImage(true)
   return icon
+}
+
+/** For state the menu shows that is owned elsewhere. */
+export function refreshTrayMenu(): void {
+  rebuildMenuRef?.()
 }
 
 export function setLastScanSummary(summary: ScanSummary): void {
@@ -129,6 +136,10 @@ export function createTray(getMainWindow: () => BrowserWindow | null, hooks: Tra
           await hooks.scanNow()
           showWindow()
         }
+      },
+      {
+        label: hooks.isSnoozed() ? 'Resume alerts' : 'Snooze alerts for a day',
+        click: () => void hooks.toggleSnooze()
       },
       { type: 'separator' },
       { label: 'Quit Sift', click: () => app.quit() }

@@ -118,3 +118,43 @@ describe('other alerts', () => {
     expect(held.next.dropAt).toBeNull()
   })
 })
+
+describe('weekly summary', () => {
+  const lots = scan(cat('caches', 'safe', 12), cat('models', 'caution', 40))
+
+  it('reports safe space once a week when nothing else is wrong', () => {
+    const first = decide(100, { summary: lots, history: [snap(1, 100)] })
+    expect(first.alert).toMatchObject({ title: '12.0 GB is safe to clear', urgent: false })
+    const again = decide(100, {
+      summary: lots,
+      history: [snap(1, 100)],
+      state: first.next,
+      now: NOW + 48 * HOUR
+    })
+    expect(again.alert).toBeNull()
+  })
+
+  it('stays quiet below 10 GB or on an old scan', () => {
+    const little = scan(cat('caches', 'safe', 9))
+    expect(decide(100, { summary: little, history: [snap(1, 100)] }).alert).toBeNull()
+    expect(decide(100, { summary: lots, history: [snap(30, 100)] }).alert).toBeNull()
+  })
+})
+
+describe('snooze', () => {
+  it('holds back ordinary alerts without marking them as sent', () => {
+    const r = decide(15, {}, { snoozedUntil: NOW + HOUR })
+    expect(r.alert).toBeNull()
+    expect(r.next.armed).toBe(true)
+  })
+
+  it('still reports an almost full disk', () => {
+    expect(decide(8, {}, { snoozedUntil: NOW + HOUR }).alert?.title).toMatch(/^Almost full/)
+  })
+
+  it('ends on its own', () => {
+    const r = decide(15, {}, { snoozedUntil: NOW - 1 })
+    expect(r.alert?.title).toMatch(/^Low disk space/)
+    expect(r.next.snoozedUntil).toBeNull()
+  })
+})

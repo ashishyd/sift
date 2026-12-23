@@ -62,6 +62,7 @@ interface SiftState {
   quitApp: (name: string) => Promise<void>
   deleteSnapshots: (dates: string[]) => Promise<void>
   deleteSimulatorRuntime: (id: string, name: string) => Promise<void>
+  deleteSimulatorDevice: (id: string, name: string) => Promise<void>
 
   setHasApiKey: (v: boolean) => void
   setHasClaudeCli: (v: boolean) => void
@@ -82,7 +83,8 @@ interface SiftState {
   trashSelected: () => Promise<void>
   trashPaths: (paths: string[], opts?: { skipConfirm?: boolean }) => Promise<void>
   emptyTrash: () => Promise<void>
-  showToast: (msg: string) => void
+  showToast: (msg: string, offerEmptyTrash?: boolean) => void
+  toastOffersEmptyTrash: boolean
   refreshPermissions: () => Promise<void>
   openAtLogin: OpenAtLogin
   loadOpenAtLogin: () => Promise<void>
@@ -190,6 +192,17 @@ export const useSiftStore = create<SiftState>((set, get) => ({
       await get().runHiddenSpaceScan()
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Could not delete runtime'
+      if (!/cancel/i.test(msg)) get().showToast(msg)
+    }
+  },
+
+  deleteSimulatorDevice: async (id, name): Promise<void> => {
+    try {
+      await window.api.deleteSimulatorDevice(id, name)
+      get().showToast(`Deleted ${name} simulator`)
+      await get().runHiddenSpaceScan()
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Could not delete simulator'
       if (!/cancel/i.test(msg)) get().showToast(msg)
     }
   },
@@ -353,7 +366,10 @@ export const useSiftStore = create<SiftState>((set, get) => ({
         `Moved ${result.succeeded.length}, failed ${result.failed.length}${sample ? ` — ${sample}` : ''}`
       )
     } else {
-      get().showToast(`Moved ${result.succeeded.length} item(s) to ${bin}`)
+      get().showToast(
+        `Moved ${result.succeeded.length} item(s) to ${bin}. Space is freed when you empty it.`,
+        true
+      )
     }
 
     const trashedSet = new Set(result.succeeded)
@@ -419,11 +435,17 @@ export const useSiftStore = create<SiftState>((set, get) => ({
     }
   },
 
-  showToast: (msg): void => {
-    set({ toast: msg })
-    setTimeout(() => {
-      if (get().toast === msg) set({ toast: null })
-    }, 4500)
+  toastOffersEmptyTrash: false,
+
+  showToast: (msg, offerEmptyTrash = false): void => {
+    set({ toast: msg, toastOffersEmptyTrash: offerEmptyTrash })
+    setTimeout(
+      () => {
+        if (get().toast === msg) set({ toast: null })
+      },
+      // Longer when there is a button to reach.
+      offerEmptyTrash ? 10_000 : 4500
+    )
   },
 
   openAtLogin: null,

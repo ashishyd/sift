@@ -4,9 +4,9 @@ import { riskTotals } from '@shared/reclaimable'
 import { bin } from '../lib/platform'
 
 const SEGMENTS = [
-  { risk: 'safe', label: 'Safe', note: 'Rebuilt on demand', color: 'var(--sift-safe)' },
-  { risk: 'caution', label: 'Caution', note: 'Slower next launch', color: 'var(--sift-caution)' },
-  { risk: 'review', label: 'Review', note: 'Might be yours', color: 'var(--sift-review)' }
+  { risk: 'safe', label: 'Safe', color: 'var(--sift-safe)' },
+  { risk: 'caution', label: 'Caution', color: 'var(--sift-caution)' },
+  { risk: 'review', label: 'Review', color: 'var(--sift-review)' }
 ] as const
 
 export default function DiskLedger(): React.JSX.Element | null {
@@ -42,22 +42,17 @@ export default function DiskLedger(): React.JSX.Element | null {
   return (
     <section
       aria-labelledby="ledger-h"
-      className="rounded-xl border border-[var(--sift-border)] bg-[var(--sift-surface)] p-5 space-y-4"
+      className="rounded-xl border border-[var(--sift-border)] bg-[var(--sift-surface)] p-4 space-y-3"
     >
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="space-y-1">
-          <h2 id="ledger-h" className="text-[12.5px] text-[var(--sift-text-muted)]">
-            Reclaimable on your startup disk
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="space-y-0.5">
+          <h2 id="ledger-h" className="text-[15px] font-semibold">
+            Your startup disk
           </h2>
-          <div className="flex items-baseline gap-2.5">
-            <span className="text-[32px] font-semibold tracking-tight tabular-nums">
-              {formatBytes(summary.reclaimableBytes)}
-            </span>
-            <span className="text-[13px] text-[var(--sift-text-muted)] tabular-nums">
-              of {formatBytes(summary.volumeTotalBytes)} · {formatBytes(summary.volumeFreeBytes)}{' '}
-              free now
-            </span>
-          </div>
+          <p className="text-[12.5px] text-[var(--sift-text-muted)] tabular-nums">
+            {formatBytes(summary.volumeTotalBytes)} total · {formatBytes(summary.volumeFreeBytes)}{' '}
+            free now
+          </p>
         </div>
         {safeTotal > 0 && (
           <div className="flex flex-col items-end gap-1.5">
@@ -96,7 +91,6 @@ export default function DiskLedger(): React.JSX.Element | null {
             <span className="text-[15px] font-semibold tabular-nums">
               {formatBytes(totals[s.risk])}
             </span>
-            <span className="text-[11.5px] text-[var(--sift-text-muted)]">{s.note}</span>
           </div>
         ))}
         <div className="flex flex-col gap-0.5">
@@ -105,7 +99,6 @@ export default function DiskLedger(): React.JSX.Element | null {
             Everything else
           </span>
           <span className="text-[15px] font-semibold tabular-nums">{formatBytes(otherUsed)}</span>
-          <span className="text-[11.5px] text-[var(--sift-text-muted)]">Not reclaimable</span>
         </div>
         <div className="flex flex-col gap-0.5">
           <span className="flex items-center gap-1.5 text-[11.5px] text-[var(--sift-text-muted)]">
@@ -115,7 +108,6 @@ export default function DiskLedger(): React.JSX.Element | null {
           <span className="text-[15px] font-semibold tabular-nums">
             {formatBytes(summary.volumeFreeBytes)}
           </span>
-          <span className="text-[11.5px] text-[var(--sift-text-muted)]">Available now</span>
         </div>
         <div className="flex flex-col gap-0.5">
           <span className="flex items-center gap-1.5 text-[11.5px] text-[var(--sift-text-muted)]">
@@ -125,7 +117,6 @@ export default function DiskLedger(): React.JSX.Element | null {
           <span className="text-[15px] font-semibold tabular-nums">
             {formatBytes(trash?.totalSizeBytes ?? 0)}
           </span>
-          <span className="text-[11.5px] text-[var(--sift-text-muted)]">Not counted above</span>
         </div>
       </div>
     </section>

@@ -2,7 +2,13 @@ import { dialog } from 'electron'
 import { promises as fs } from 'fs'
 import { userInfo } from 'os'
 import { run, READ_TIMEOUT_MS, QUICK_TIMEOUT_MS } from './exec'
-import type { HeldDeletedFile, HiddenSpaceReport, MemoryHog, SimulatorRuntime } from '../shared/types'
+import type {
+  HeldDeletedFile,
+  HiddenSpaceReport,
+  MemoryHog,
+  SimulatorDevice,
+  SimulatorRuntime
+} from '../shared/types'
 
 const MIN_HELD_BYTES = 10 * 1024 * 1024
 const MIN_HOG_BYTES = 400 * 1024 * 1024
@@ -115,6 +121,33 @@ export function parseSimulatorRuntimes(json: string): SimulatorRuntime[] {
     .sort((a, b) => b.sizeBytes - a.sizeBytes)
 }
 
+/** `xcrun simctl list devices -j` → simulator devices, largest first. */
+export function parseSimulatorDevices(json: string): SimulatorDevice[] {
+  let data: { devices?: Record<string, Record<string, unknown>[]> }
+  try {
+    data = JSON.parse(json)
+  } catch {
+    return []
+  }
+  return Object.entries(data.devices ?? {})
+    .flatMap(([key, list]) => {
+      // "com.apple.CoreSimulator.SimRuntime.iOS-26-3" → "iOS 26.3"
+      const [os, ...version] = (key.split('.').pop() ?? '').split('-')
+      return list
+        .filter((d) => typeof d.udid === 'string')
+        .map((d) => ({
+          id: d.udid as string,
+          name: String(d.name ?? 'Simulator'),
+          runtime: `${os} ${version.join('.')}`.trim(),
+          sizeBytes: (Number(d.dataPathSize) || 0) + (Number(d.logPathSize) || 0),
+          lastUsedAt: typeof d.lastUsedAt === 'string' ? d.lastUsedAt : null,
+          booted: d.state === 'Booted',
+          available: d.isAvailable === true
+        }))
+    })
+    .sort((a, b) => b.sizeBytes - a.sizeBytes)
+}
+
 async function sleepImageBytes(): Promise<number> {
   try {
     return (await fs.stat('/private/var/vm/sleepimage')).size
@@ -125,7 +158,7 @@ async function sleepImageBytes(): Promise<number> {
 
 export async function scanHiddenSpace(): Promise<HiddenSpaceReport> {
   const uid = String(userInfo().uid)
-  const [swap, snaps, lsof, ps, sleep, runtimes] = await Promise.all([
+  const [swap, snaps, lsof, ps, sleep, runtimes, devices] = await Promise.all([
     run('sysctl', ['-n', 'vm.swapusage'], { timeout: QUICK_TIMEOUT_MS }),
     run('tmutil', ['listlocalsnapshots', '/'], { timeout: QUICK_TIMEOUT_MS }),
     // Own processes only: other users' files can't be freed from here.
@@ -135,7 +168,9 @@ export async function scanHiddenSpace(): Promise<HiddenSpaceReport> {
     }),
     run('ps', ['-axo', 'pid=,rss=,comm='], { timeout: QUICK_TIMEOUT_MS }),
     sleepImageBytes(),
-    run('xcrun', ['simctl', 'runtime', 'list', '-j'], { timeout: QUICK_TIMEOUT_MS })
+    run('xcrun', ['simctl', 'runtime', 'list', '-j'], { timeout: QUICK_TIMEOUT_MS }),
+    // simctl measures each device's folder, which can take longer than a quick check.
+    run('xcrun', ['simctl', 'list', 'devices', '-j'], { timeout: READ_TIMEOUT_MS })
   ])
   const { totalBytes, usedBytes } = parseSwapUsage(swap.stdout)
   const heldDeleted = parseHeldDeleted(lsof.stdout)
@@ -148,7 +183,8 @@ export async function scanHiddenSpace(): Promise<HiddenSpaceReport> {
     heldDeleted,
     heldDeletedBytes: heldDeleted.reduce((s, f) => s + f.sizeBytes, 0),
     memoryHogs: parseMemoryHogs(ps.stdout),
-    simulatorRuntimes: parseSimulatorRuntimes(runtimes.stdout)
+    simulatorRuntimes: parseSimulatorRuntimes(runtimes.stdout),
+    simulatorDevices: parseSimulatorDevices(devices.stdout)
   }
 }
 
@@ -205,5 +241,23 @@ export async function deleteSimulatorRuntime(id: string, name: string): Promise<
   })
   if (response !== 0) throw new Error('Cancelled')
   const { code, stderr } = await run('xcrun', ['simctl', 'runtime', 'delete', id])
+  if (code !== 0) throw new Error(stderr.trim() || `Could not delete ${name}`)
+}
+
+/** Permanently removes one simulator device with the apps and data inside it. */
+export async function deleteSimulatorDevice(id: string, name: string): Promise<void> {
+  // The same UUID shape as a runtime id, which also rules out simctl keywords like "all".
+  if (!RUNTIME_ID.test(id)) throw new Error('Invalid device id')
+  const { response } = await dialog.showMessageBox({
+    type: 'warning',
+    buttons: ['Delete device', 'Cancel'],
+    defaultId: 1,
+    cancelId: 1,
+    message: `Delete the ${name} simulator?`,
+    detail:
+      'This is permanent, not a move to Trash. The apps and data inside this simulator are removed. You can create a new one in Xcode.'
+  })
+  if (response !== 0) throw new Error('Cancelled')
+  const { code, stderr } = await run('xcrun', ['simctl', 'delete', id])
   if (code !== 0) throw new Error(stderr.trim() || `Could not delete ${name}`)
 }

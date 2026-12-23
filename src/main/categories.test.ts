@@ -26,3 +26,20 @@ describe('CATEGORY_DEFS', () => {
     expect(clash).toEqual([])
   })
 })
+
+describe('CATEGORY_DEFS developer stores', () => {
+  const owner = (suffix: string): string[] =>
+    CATEGORY_DEFS.filter((c) => c.paths.some((p) => p.endsWith(suffix))).map(
+      (c) => `${c.id}:${c.risk}`
+    )
+
+  it.runIf(process.platform === 'darwin')('keeps the agreed risk for each store', () => {
+    expect(owner('/.cache/uv')).toEqual(['dev-tool-caches:safe'])
+    expect(owner('/.bun/install/cache')).toEqual(['dev-tool-caches:safe'])
+    expect(owner('/go/pkg/mod')).toEqual(['dev-tool-caches:safe'])
+    expect(owner('/.ollama/models')).toEqual(['ai-model-caches:caution'])
+    expect(owner('/.m2/repository')).toEqual(['maven-repo:review'])
+    expect(owner('/.nvm/versions/node')).toEqual(['node-versions:review'])
+    expect(owner('/fnm/node-versions')).toEqual(['node-versions:review'])
+  })
+})

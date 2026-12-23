@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { parseClaudeJson } from './claudeParse'
-import { aiBriefPreview } from './ai'
+import { aiBriefPreview, localHeuristicSuggestion } from './ai'
 import type { ScanSummary } from '../shared/types'
 
 vi.mock('./config', () => ({ getApiKey: vi.fn() }))
@@ -84,5 +84,23 @@ describe('aiBriefPreview', () => {
 
   it('leaves out categories that were not found', () => {
     expect(aiBriefPreview(summary)).not.toContain('Missing category')
+  })
+})
+
+describe('localHeuristicSuggestion', () => {
+  it('counts only the categories its reclaimable figure covers', () => {
+    const c = (id: string, risk: string): unknown => ({
+      id,
+      risk,
+      totalSizeBytes: 1,
+      items: [],
+      description: '',
+      missing: false
+    })
+    const summary = {
+      reclaimableBytes: 1,
+      categories: [c('npm-cache', 'safe'), c('trash', 'caution'), c('downloads-old', 'review')]
+    } as unknown as ScanSummary
+    expect(localHeuristicSuggestion(summary).summary).toContain('across 1 categories')
   })
 })

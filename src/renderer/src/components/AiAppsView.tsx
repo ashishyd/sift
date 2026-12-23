@@ -135,7 +135,7 @@ export default function AiAppsView(): React.JSX.Element {
               </div>
               <div className="flex items-center gap-2">
                 <button
-                  disabled={app.clearableBytes === 0}
+                  disabled={!app.components.some((c) => c.clearable && c.risk === 'safe')}
                   onClick={() =>
                     clear(
                       app.components
@@ -167,7 +167,9 @@ export default function AiAppsView(): React.JSX.Element {
                 role="status"
                 className="mx-4 mb-3.5 flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[var(--sift-caution)]/30 bg-[var(--sift-caution)]/10 px-3.5 py-2.5 text-[12.5px]"
               >
-                <span>{app.runningProcessName} is running. Quit it to clear.</span>
+                <span>
+                  {app.runningProcessName} is running and may rebuild caches as you clear them.
+                </span>
                 <button
                   onClick={() => quitApp(app.runningProcessName!)}
                   className="font-medium text-[var(--sift-caution)] hover:underline"

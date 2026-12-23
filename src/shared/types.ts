@@ -201,6 +201,19 @@ export interface SimulatorRuntime {
   deletable: boolean
 }
 
+export interface SimulatorDevice {
+  /** UDID */
+  id: string
+  name: string
+  /** e.g. "iOS 26.3" */
+  runtime: string
+  sizeBytes: number
+  lastUsedAt: string | null
+  booted: boolean
+  /** False when its runtime is no longer installed, so it cannot boot. */
+  available: boolean
+}
+
 export interface HiddenSpaceReport {
   scannedAt: string
   swapUsedBytes: number
@@ -213,4 +226,5 @@ export interface HiddenSpaceReport {
   heldDeletedBytes: number
   memoryHogs: MemoryHog[]
   simulatorRuntimes: SimulatorRuntime[]
+  simulatorDevices: SimulatorDevice[]
 }

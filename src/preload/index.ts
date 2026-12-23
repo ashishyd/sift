@@ -44,6 +44,8 @@ const api = {
   quitApp: (name: string): Promise<void> => ipcRenderer.invoke('sift:quitApp', name),
   deleteSimulatorRuntime: (id: string, name: string): Promise<void> =>
     ipcRenderer.invoke('sift:deleteSimulatorRuntime', id, name),
+  deleteSimulatorDevice: (id: string, name: string): Promise<void> =>
+    ipcRenderer.invoke('sift:deleteSimulatorDevice', id, name),
   deleteSnapshots: (dates: string[]): Promise<number> => ipcRenderer.invoke('sift:deleteSnapshots', dates),
   trash: (paths: string[]): Promise<TrashResult> => ipcRenderer.invoke('sift:trash', paths),
   emptyTrash: (): Promise<{ freedBytes: number }> => ipcRenderer.invoke('sift:emptyTrash'),

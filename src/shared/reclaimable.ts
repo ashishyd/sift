@@ -116,9 +116,15 @@ export function dedupeOverlappingCategoryPaths(results: CategoryResult[]): Categ
 /** Bytes per risk level, from each category's uncapped total. Trash and missing categories are skipped. */
 export function riskTotals(categories: CategoryResult[]): Record<RiskLevel, number> {
   const totals: Record<RiskLevel, number> = { safe: 0, caution: 0, review: 0 }
-  for (const c of categories) {
-    if (c.id === 'trash' || c.missing) continue
-    totals[c.risk] += c.totalSizeBytes
+  const counted = categories.filter((c) => c.id !== 'trash' && !c.missing)
+  const listed = new Set(counted.flatMap((c) => c.items.map((i) => i.path)))
+  for (const c of counted) {
+    // A file inside a folder another category lists is already part of that folder's size.
+    const nested = c.items.reduce(
+      (n, i) => (hasAncestorIn(i.path, listed) ? n + i.sizeBytes : n),
+      0
+    )
+    totals[c.risk] += Math.max(0, c.totalSizeBytes - nested)
   }
   return totals
 }

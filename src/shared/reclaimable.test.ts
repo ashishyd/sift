@@ -99,3 +99,15 @@ describe('headline total', () => {
     expect(computeReclaimableBytes([photos, caches])).toBe(15)
   })
 })
+
+describe('riskTotals with nested listings', () => {
+  it('counts a file once when another category lists its folder', () => {
+    const item = (path: string, sizeBytes: number): CategoryResult['items'][number] =>
+      ({ path, sizeBytes }) as CategoryResult['items'][number]
+    const totals = riskTotals([
+      { ...cat('downloads-old', 'review', 500), items: [item('/d/old', 500)] },
+      { ...cat('orphaned-dmgs', 'review', 90), items: [item('/d/old/app.dmg', 90)] }
+    ])
+    expect(totals.review).toBe(500)
+  })
+})

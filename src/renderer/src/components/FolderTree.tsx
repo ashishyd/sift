@@ -132,7 +132,7 @@ function ItemNode({
         <span className="text-[13px] truncate flex-1" title={item.path}>
           {item.name}
         </span>
-        <span className="text-[11px] text-[var(--sift-text-muted)] opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+        <span className="text-[11px] text-[var(--sift-text-muted)] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity shrink-0">
           modified {formatRelativeDate(item.lastModified)}
         </span>
         <div
@@ -145,7 +145,7 @@ function ItemNode({
         <span className="text-[12.5px] tabular-nums text-[var(--sift-text-muted)] w-16 text-right shrink-0">
           {formatBytes(item.sizeBytes)}
         </span>
-        <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity shrink-0 w-[90px] justify-end">
+        <div className="flex gap-2 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity shrink-0 w-[90px] justify-end">
           <button
             onClick={() => window.api.revealInFinder(item.path)}
             className="text-[11px] text-[var(--sift-text-muted)] hover:text-[var(--sift-text)]"
@@ -456,7 +456,7 @@ export default function FolderTree(): React.JSX.Element {
           style={{
             // Floor each tile at 8% of the total so tiny categories stay clickable.
             gridTemplateColumns: tiles
-              .map((c) => `minmax(0, ${Math.max(c.totalSizeBytes, visibleBytes * 0.08, 1)}fr)`)
+              .map((c) => `minmax(80px, ${Math.max(c.totalSizeBytes, visibleBytes * 0.08, 1)}fr)`)
               .join(' ')
           }}
         >

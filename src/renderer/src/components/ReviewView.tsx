@@ -204,7 +204,7 @@ export default function ReviewView(): React.JSX.Element {
               <dd className="tabular-nums">{formatBytes(freeNow)}</dd>
             </div>
             <div className="flex justify-between gap-3">
-              <dt className="text-[var(--sift-text-muted)]">Free after you empty the {bin}</dt>
+              <dt className="text-[var(--sift-text-muted)]">After emptying {bin}</dt>
               <dd className="tabular-nums">{formatBytes(freeNow + total)}</dd>
             </div>
           </dl>

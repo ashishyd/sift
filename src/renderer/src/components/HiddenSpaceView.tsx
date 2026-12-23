@@ -34,6 +34,7 @@ export default function HiddenSpaceView(): React.JSX.Element {
   const quitApp = useSiftStore((s) => s.quitApp)
   const deleteSnapshots = useSiftStore((s) => s.deleteSnapshots)
   const deleteRuntime = useSiftStore((s) => s.deleteSimulatorRuntime)
+  const deleteDevice = useSiftStore((s) => s.deleteSimulatorDevice)
   const setActiveView = useSiftStore((s) => s.setActiveView)
   const summary = useSiftStore((s) => s.summary)
 
@@ -137,8 +138,13 @@ export default function HiddenSpaceView(): React.JSX.Element {
             ],
             [
               'Simulators',
-              formatBytes(report.simulatorRuntimes.reduce((n, r) => n + r.sizeBytes, 0)),
-              `${report.simulatorRuntimes.length} runtime(s)`
+              formatBytes(
+                [...report.simulatorRuntimes, ...report.simulatorDevices].reduce(
+                  (n, r) => n + r.sizeBytes,
+                  0
+                )
+              ),
+              `${report.simulatorRuntimes.length} runtime(s), ${report.simulatorDevices.length} device(s)`
             ],
             ['Snapshots', String(report.snapshots.length), 'Local restore points']
           ].map(([label, value, note]) => (
@@ -250,6 +256,43 @@ export default function HiddenSpaceView(): React.JSX.Element {
                     <button
                       disabled={!r.deletable}
                       onClick={() => deleteRuntime(r.id, r.name)}
+                      className="text-[12.5px] font-medium text-[var(--sift-review)] hover:underline disabled:opacity-40"
+                    >
+                      Delete…
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Section>
+
+          <Section
+            title="Simulator devices"
+            detail="Each device keeps its own apps and data. Deleting one is permanent."
+          >
+            {report.simulatorDevices.length === 0 ? (
+              <Empty text="No simulator devices." />
+            ) : (
+              <ul className="divide-y divide-[var(--sift-border)]">
+                {report.simulatorDevices.map((d) => (
+                  <li key={d.id} className="flex items-center gap-3 px-4 py-2.5">
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-[13px]" title={d.name}>
+                        {d.name}
+                      </div>
+                      <div className="text-[11.5px] text-[var(--sift-text-muted)]">
+                        {d.runtime}
+                        {d.booted ? ' · running' : ''}
+                        {d.available ? '' : ' · runtime not installed'}
+                        {d.lastUsedAt ? ` · last used ${formatRelativeDate(d.lastUsedAt)}` : ''}
+                      </div>
+                    </div>
+                    <span className="text-[12.5px] tabular-nums text-[var(--sift-text-muted)]">
+                      {formatBytes(d.sizeBytes)}
+                    </span>
+                    <button
+                      disabled={d.booted}
+                      onClick={() => deleteDevice(d.id, d.name)}
                       className="text-[12.5px] font-medium text-[var(--sift-review)] hover:underline disabled:opacity-40"
                     >
                       Delete…

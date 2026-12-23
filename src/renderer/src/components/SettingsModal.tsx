@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
 import type { ScanPreferences } from '@shared/types'
 import { DEFAULT_SCAN_PREFERENCES } from '@shared/preferences'
@@ -58,6 +58,33 @@ export default function SettingsModal(): React.JSX.Element | null {
     loadCategoryDefs,
     loadOpenAtLogin
   ])
+
+  const dialogRef = useRef<HTMLDivElement>(null)
+
+  // Modal keyboard behaviour: focus moves in, Tab stays in, Escape closes, focus goes back.
+  useEffect(() => {
+    if (!open) return
+    const previous = document.activeElement as HTMLElement | null
+    dialogRef.current?.focus()
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') setOpen(false)
+      if (e.key !== 'Tab' || !dialogRef.current) return
+      const stops = dialogRef.current.querySelectorAll<HTMLElement>(
+        'button:not(:disabled), input:not(:disabled), select, textarea, a[href]'
+      )
+      const edge = e.shiftKey ? stops[0] : stops[stops.length - 1]
+      const inside = dialogRef.current.contains(document.activeElement)
+      if (inside && document.activeElement !== edge && document.activeElement !== dialogRef.current)
+        return
+      e.preventDefault()
+      stops[e.shiftKey ? stops.length - 1 : 0]?.focus()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      previous?.focus()
+    }
+  }, [open, setOpen])
 
   useEffect(() => {
     if (scanPreferences) setDraft(scanPreferences)
@@ -140,10 +167,12 @@ export default function SettingsModal(): React.JSX.Element | null {
       onClick={() => setOpen(false)}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="settings-title"
-        className="flex h-[640px] max-h-[90vh] w-[820px] max-w-[95vw] overflow-hidden rounded-2xl border border-[var(--sift-border)] bg-[var(--sift-bg)] shadow-2xl"
+        className="flex h-[640px] max-h-[90vh] outline-none w-[820px] max-w-[95vw] overflow-hidden rounded-2xl border border-[var(--sift-border)] bg-[var(--sift-bg)] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <nav
