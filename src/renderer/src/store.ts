@@ -133,6 +133,9 @@ function pruneDuplicates(
   }
 }
 
+/** AI features are shown only when Claude can actually be reached: a saved key or the local CLI. */
+export const selectHasAi = (s: SiftState): boolean => s.hasApiKey || s.hasClaudeCli
+
 export const useSiftStore = create<SiftState>((set, get) => ({
   summary: null,
   isScanning: false,

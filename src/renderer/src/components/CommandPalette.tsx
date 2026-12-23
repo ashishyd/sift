@@ -1,6 +1,6 @@
 import { Fragment, useState } from 'react'
 import { formatBytes } from '../lib/format'
-import { useSiftStore, type View } from '../store'
+import { selectHasAi, useSiftStore, type View } from '../store'
 import { isMac, modKey } from '../lib/platform'
 
 interface Command {
@@ -31,6 +31,7 @@ export default function CommandPalette(): React.JSX.Element | null {
   const selectAllInCategory = useSiftStore((s) => s.selectAllInCategory)
   const runScan = useSiftStore((s) => s.runScan)
   const askAi = useSiftStore((s) => s.askAi)
+  const hasAi = useSiftStore(selectHasAi)
   const ignoreItems = useSiftStore((s) => s.ignoreItems)
   const [query, setQuery] = useState('')
   const [index, setIndex] = useState(0)
@@ -90,7 +91,7 @@ export default function CommandPalette(): React.JSX.Element | null {
           }))
       : []
   const askCmd: Command[] =
-    q.length >= 3
+    hasAi && q.length >= 3
       ? [
           {
             id: 'ask',
@@ -167,7 +168,7 @@ export default function CommandPalette(): React.JSX.Element | null {
         <ul role="listbox" className="max-h-[320px] overflow-y-auto p-1.5">
           {results.length === 0 && (
             <li className="px-3 py-2.5 text-[12.5px] text-[var(--sift-text-muted)]">
-              No match. Type 3 or more letters to ask Claude instead.
+              {hasAi ? 'No match. Type 3 or more letters to ask Claude instead.' : 'No match.'}
             </li>
           )}
           {results.map((c, i) => (

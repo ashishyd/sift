@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useSiftStore } from '../store'
+import { selectHasAi, useSiftStore } from '../store'
 import { formatBytes, formatRelativeDate } from '../lib/format'
 import { riskTotals } from '@shared/reclaimable'
 import type { RiskLevel } from '@shared/types'
@@ -115,6 +115,7 @@ export default function Dashboard(): React.JSX.Element {
   const trashPaths = useSiftStore((s) => s.trashPaths)
   const openTrash = useSiftStore((s) => s.openTrash)
   const emptyTrash = useSiftStore((s) => s.emptyTrash)
+  const hasAi = useSiftStore(selectHasAi)
   const [openGroups, setOpenGroups] = useState<Set<RiskLevel>>(
     () => new Set<RiskLevel>(lastMove ? [] : ['safe'])
   )
@@ -235,7 +236,7 @@ export default function Dashboard(): React.JSX.Element {
           <ul className="space-y-2.5 text-[12.5px] leading-relaxed">
             <li>A scan only reads. Nothing moves until you press a button.</li>
             <li>Everything you clear goes to the {bin} first. You can put it back.</li>
-            <li>Claude sees category names and sizes. Never paths or file contents.</li>
+            {hasAi && <li>Claude sees category names and sizes. Never paths or file contents.</li>}
           </ul>
           <p className="text-[12px] text-[var(--sift-text-muted)]">
             You can close this window. Sift keeps scanning from the {isMac ? 'menu bar' : 'tray'}.
@@ -438,7 +439,7 @@ export default function Dashboard(): React.JSX.Element {
 
         <div className="grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] items-start gap-3.5">
           <GrowthCard />
-          <AiPanel />
+          {hasAi && <AiPanel />}
         </div>
         {(summary.volumes?.length ?? 0) > 1 && <VolumesList volumes={summary.volumes} />}
       </div>

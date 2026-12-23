@@ -127,8 +127,9 @@ running and can quit it before you clear.
 - **No API key required.** Use your own Anthropic API key, or your local, already
   logged-in [Claude Code](https://claude.com/claude-code) CLI. Sift detects it
   automatically.
-- **Works fully offline.** Without Claude, Sift falls back to a transparent
-  rule-based summary and tells you so.
+- **Works fully offline.** Scanning and clearing need no AI. With no `claude` CLI and no
+  API key, the AI panel and "Ask Claude" are hidden; add a key in Settings to show them.
+  If a Claude call fails, Sift shows a rule-based summary and says why.
 - **See what Claude sees.** Settings → Claude shows the exact text sent to
   Claude: category labels, sizes, counts and up to 8 item names. No paths and
   no file contents.
@@ -166,8 +167,17 @@ developer the first time you open it. Right-click Sift in Applications, choose
 Sift picks its scanner from the OS it runs on. On Windows it scans caches, temp files,
 crash dumps, package manager caches, old downloads, disk images, large files and stale
 project folders, and sends cleared items to the Recycle Bin. AI apps and Restart space are
-macOS only and are hidden. The installer is built with `pnpm dist:win` and has not been run
-on a real Windows machine yet.
+macOS only and are hidden.
+
+To build the installer (also works from a Mac):
+
+```bash
+pnpm dist:win
+```
+
+Send `dist/sift-<version>-setup.exe` to the Windows machine and run it. No Node.js or other
+tools are needed there. The installer is unsigned, so SmartScreen warns on first run: choose
+**More info**, then **Run anyway**. It has not been run on a real Windows machine yet.
 
 ### First run
 
